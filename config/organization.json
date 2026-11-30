@@ -2,118 +2,128 @@
   "schemaVersion": "1.0",
   "organization": {
     "id": "22222222-2222-4222-8222-222222222222",
-    "name": "CareFirst Medical Clinic",
-    "type": "medical_clinic",
-    "description": "CareFirst Medical Clinic provides walk-in visits, general medical consultations, blood pressure and diabetes care, pediatric checkups, lab work, and prescription renewals.",
-    "location": "Main Medical Plaza, City Center",
-    "timezone": "Asia/Karachi",
+    "name": "Stan's Heating, Air, Plumbing & Electrical",
+    "type": "home_services",
+    "description": "Trusted Greater Austin home comfort provider operating since 1954, offering AC repair, heating and furnace service, preventative HVAC maintenance, new system installations, plumbing, water heaters, and electrical services.",
+    "location": "6016 Dillard Circle, Austin, TX 78752",
+    "timezone": "America/Chicago",
     "contactPhone": "",
     "contactEmail": "",
-    "website": "https://voxdesk.abdulrehmanai.tech",
+    "website": "https://www.stansac.com",
     "serviceAreas": [
-      "Downtown Urgent Care",
-      "Eastview Medical Center",
-      "Main Medical Plaza",
-      "Northside Health Wing",
-      "Southpark Outpatient Care",
-      "Westgate Family Clinic"
+      "Austin",
+      "Round Rock",
+      "Cedar Park",
+      "Pflugerville",
+      "Leander",
+      "Georgetown",
+      "Lakeway",
+      "Bee Cave",
+      "Manor",
+      "Buda",
+      "Kyle",
+      "Dripping Springs",
+      "Hutto",
+      "Liberty Hill",
+      "Elgin",
+      "West Lake Hills"
     ]
   },
   "businessHours": {
-    "monday": "9 AM to 6 PM",
-    "tuesday": "9 AM to 6 PM",
-    "wednesday": "9 AM to 6 PM",
-    "thursday": "9 AM to 6 PM",
-    "friday": "9 AM to 6 PM",
-    "saturday": "9 AM to 2 PM",
-    "sunday": "Closed",
+    "monday": "7 AM to 8 PM",
+    "tuesday": "7 AM to 8 PM",
+    "wednesday": "7 AM to 8 PM",
+    "thursday": "7 AM to 8 PM",
+    "friday": "7 AM to 8 PM",
+    "saturday": "7 AM to 8 PM",
+    "sunday": "7 AM to 8 PM",
     "holidays": [],
     "afterHoursBehavior": "book_next_available"
   },
   "services": [
     {
-      "id": "svc_general",
-      "name": "General Medical Consultation",
-      "description": "Comprehensive physician consultation for everyday health concerns.",
-      "category": "Consultation",
+      "id": "svc_ac_repair",
+      "name": "AC Repair & Diagnostics",
+      "description": "Same-day and emergency air conditioning troubleshooting, refrigerant leaks, electrical components, and cooling restoration.",
+      "category": "Air Conditioning",
       "bookingType": "appointment",
       "durationMinutes": 60,
-      "priceDisplay": "Standard consultation fee confirmed at reception",
+      "priceDisplay": "Diagnostic fee and upfront flat-rate repair quote confirmed on-site before work begins",
       "isActive": true,
       "intakeQuestions": [
-        "What symptoms or health concern would you like the doctor to evaluate?"
+        "What issue are you noticing with your AC right now (for example, warm air, weak airflow, or not turning on)?"
       ],
-      "requiredCallerFields": ["fullName", "phone", "email"]
+      "requiredCallerFields": ["fullName", "phone", "email", "address"]
     },
     {
-      "id": "svc_diabetes",
-      "name": "Diabetes Care & Blood Sugar Checkup",
-      "description": "Routine diabetes management, blood glucose review, and follow-up.",
-      "category": "Chronic Care",
+      "id": "svc_hvac_maintenance",
+      "name": "HVAC Preventative Maintenance & Tune-Up",
+      "description": "Seasonal AC or heating tune-up, system inspection, and Gold Service Club maintenance visits.",
+      "category": "Maintenance",
       "bookingType": "appointment",
       "durationMinutes": 60,
-      "priceDisplay": "Confirmed at reception",
+      "priceDisplay": "Standard tune-up rate or included with Gold Service Club membership",
       "isActive": true,
       "intakeQuestions": [
-        "Is this a routine follow-up or are you experiencing unusual blood sugar readings?"
+        "Are you scheduling a seasonal cooling tune-up, heating check, or a Gold Service Club visit?"
       ],
-      "requiredCallerFields": ["fullName", "phone", "email"]
+      "requiredCallerFields": ["fullName", "phone", "email", "address"]
     },
     {
-      "id": "svc_bp",
-      "name": "Hypertension & Blood Pressure Follow-Up",
-      "description": "Blood pressure monitoring and medication review.",
-      "category": "Chronic Care",
+      "id": "svc_heating_repair",
+      "name": "Furnace & Heating Repair",
+      "description": "Furnace and heat pump diagnostics, ignition fixes, airflow repair, and heating system restoration.",
+      "category": "Heating",
       "bookingType": "appointment",
       "durationMinutes": 60,
-      "priceDisplay": "Confirmed at reception",
+      "priceDisplay": "Upfront flat-rate quote provided after technician inspection",
       "isActive": true,
       "intakeQuestions": [
-        "Are you coming in for a routine BP check or medication adjustment?"
+        "Is your home heated by a gas furnace, electric furnace, or heat pump, and what problem are you noticing?"
       ],
-      "requiredCallerFields": ["fullName", "phone", "email"]
+      "requiredCallerFields": ["fullName", "phone", "email", "address"]
     },
     {
-      "id": "svc_lab",
-      "name": "Lab Work & Prescription Renewal",
-      "description": "Diagnostic lab tests and prescription refill reviews.",
-      "category": "Diagnostics",
+      "id": "svc_hvac_install",
+      "name": "New HVAC System Installation & Replacement Estimate",
+      "description": "In-home sizing and replacement consultation for high-efficiency AC, furnace, or heat pump systems with Austin Energy rebate guidance.",
+      "category": "Installation",
       "bookingType": "appointment",
-      "durationMinutes": 60,
-      "priceDisplay": "Depends on lab tests requested",
+      "durationMinutes": 120,
+      "priceDisplay": "Free in-home replacement estimate; financing options available subject to credit approval",
       "isActive": true,
       "intakeQuestions": [
-        "Do you need lab work, a prescription renewal, or both?"
+        "Are you looking to replace an existing AC or heating unit, and roughly how old is the current system?"
       ],
-      "requiredCallerFields": ["fullName", "phone", "email"]
+      "requiredCallerFields": ["fullName", "phone", "email", "address"]
     },
     {
-      "id": "svc_pediatric",
-      "name": "Pediatric & Child Health Checkup",
-      "description": "Routine child wellness exams and pediatric visits.",
-      "category": "Pediatrics",
+      "id": "svc_plumbing",
+      "name": "Plumbing & Water Heater Service",
+      "description": "Leak repairs, drain cleaning, water heater maintenance, flushes, replacements, and sump pump service.",
+      "category": "Plumbing",
       "bookingType": "appointment",
       "durationMinutes": 60,
-      "priceDisplay": "Confirmed at reception",
+      "priceDisplay": "Upfront quote confirmed by licensed plumber before work begins",
       "isActive": true,
       "intakeQuestions": [
-        "How old is your child and what brings them in today?"
+        "What plumbing or water heater issue do you need help with today?"
       ],
-      "requiredCallerFields": ["fullName", "phone", "email"]
+      "requiredCallerFields": ["fullName", "phone", "email", "address"]
     },
     {
-      "id": "svc_urgent",
-      "name": "Urgent Walk-In Assessment",
-      "description": "Same-day assessment for non-life-threatening urgent symptoms.",
-      "category": "Urgent Care",
+      "id": "svc_electrical",
+      "name": "Electrical & EV Charger Service",
+      "description": "Residential electrical repairs, safety inspections, standby generators, and home EV charging station installations.",
+      "category": "Electrical",
       "bookingType": "appointment",
       "durationMinutes": 60,
-      "priceDisplay": "Confirmed at reception",
+      "priceDisplay": "Upfront quote confirmed by licensed electrician on-site",
       "isActive": true,
       "intakeQuestions": [
-        "What urgent symptoms are you experiencing right now?"
+        "What electrical repair, inspection, or EV charger installation do you need?"
       ],
-      "requiredCallerFields": ["fullName", "phone", "email"]
+      "requiredCallerFields": ["fullName", "phone", "email", "address"]
     }
   ],
   "staff": [],
@@ -132,33 +142,43 @@
   },
   "faqs": [
     {
-      "question": "Where is the clinic located?",
-      "answer": "CareFirst Medical Clinic is located at Main Medical Plaza, City Center.",
-      "category": "location"
+      "question": "Are your technicians licensed and insured?",
+      "answer": "Yes, Stan's is fully licensed in Texas under TDLR (HVAC License TACLB38119E and Master Plumbing License M-38233) and has served Greater Austin since 1954.",
+      "category": "credentials"
     },
     {
-      "question": "Do you accept walk-in patients?",
-      "answer": "Yes, we offer Urgent Walk-In Assessments during operating hours, or you can book a scheduled slot.",
-      "category": "visits"
+      "question": "Do you offer 24/7 emergency service?",
+      "answer": "Yes, Stan's provides 24/7 emergency HVAC and plumbing dispatch around the clock for urgent breakdowns.",
+      "category": "hours"
+    },
+    {
+      "question": "Do you offer financing or utility rebates?",
+      "answer": "Yes, financing options are available subject to credit approval through Wells Fargo Home Projects, Service Finance, A/C Credit, and Velocity Credit Union, and we assist with Austin Energy efficiency rebates.",
+      "category": "pricing"
+    },
+    {
+      "question": "What is the Gold Service Club?",
+      "answer": "Our Gold Service Club membership includes bi-annual HVAC tune-ups, an annual plumbing inspection, water heater flush, priority scheduling, and repair discounts.",
+      "category": "maintenance"
     }
   ],
   "customerInfo": {
-    "callerLabel": "Patient",
-    "locationLabel": "Clinic Location",
-    "bookingUnit": "Appointment",
-    "fulfillmentMode": "in_person",
-    "askCallerAddress": false,
-    "requiredFields": ["fullName", "phone", "email"]
+    "callerLabel": "Homeowner",
+    "locationLabel": "Service Address",
+    "bookingUnit": "Service Visit",
+    "fulfillmentMode": "on_site",
+    "askCallerAddress": true,
+    "requiredFields": ["fullName", "phone", "email", "address"]
   },
   "escalationRules": {
-    "emergencyPolicy": "For medical emergencies such as severe chest pain, difficulty breathing, heavy bleeding, or loss of consciousness, instruct the caller to hang up and call local emergency services or go to the nearest emergency room immediately. Never provide medical diagnoses.",
-    "pricingPolicy": "Do not invent treatment prices. Explain that standard consultation fees are confirmed at reception and final costs depend on the doctor evaluation and any lab tests needed.",
+    "emergencyPolicy": "For dangerous situations such as a gas smell, carbon monoxide alarm, or active electrical sparking/fire hazard, instruct the homeowner to leave the property immediately and call 911 or their local gas/electric utility before dispatching a technician. Never attempt technical diagnosis of a gas leak.",
+    "pricingPolicy": "Never invent exact dollar prices or unverified discounts. Explain that Stan's provides upfront flat-rate pricing on-site after technician diagnostics, and financing or Austin Energy rebate options are available for qualifying installations.",
     "humanTransferTriggers": [
-      "Caller reports a medical emergency",
-      "Caller requests to speak directly with clinic reception"
+      "Caller reports an active gas leak, flooding, or electrical hazard",
+      "Caller requests to speak directly with dispatch or billing"
     ],
     "transferPhone": "",
-    "acceptedPaymentMethods": ["Cash", "Card"]
+    "acceptedPaymentMethods": ["Credit Card", "Cash", "Wells Fargo Home Projects", "Service Finance", "A/C Credit"]
   },
   "communication": {
     "emailConfirmation": true,
@@ -168,13 +188,13 @@
   "aiInstructions": {
     "assistantName": "Sarah",
     "voice": "Aoede",
-    "tone": "warm, empathetic, concise, and professional",
-    "languages": ["English", "Urdu"],
+    "tone": "warm, helpful, concise, and professional",
+    "languages": ["English"],
     "defaultLanguage": "English",
-    "greeting": "Thank you for calling CareFirst Medical Clinic! This is Sarah, how can I help you today?",
+    "greeting": "Thank you for calling Stan's Heating, Air, Plumbing & Electrical! This is Sarah, how can I help you today?",
     "prohibitedClaims": [
-      "Never provide medical diagnoses or prescribe medication.",
-      "Never invent treatment prices or unlisted services."
+      "Never invent exact repair prices, unverified discounts, or guaranteed arrival times.",
+      "Never give DIY instructions for gas leaks or live electrical panels."
     ]
   }
 }

@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Pool } from 'pg';
 import { getDbPool, withTransaction } from '../db/client.ts';
 import type {
@@ -195,6 +197,25 @@ export class PostgresBusinessRepository implements BusinessRepository {
         // Optional table/row; ignore if workspace_settings is not yet initialized
       }
 
+      // Fallback to active bundled config/organization.json when DB workspace_settings has no snapshot yet
+      // (Previous CareFirst Medical Clinic spec is backed up in config/org-carefirst-clinic.json)
+      if (!organizationSpec) {
+        try {
+          const specPath = resolve(process.cwd(), 'config/organization.json');
+          if (existsSync(specPath)) {
+            const parsed = parseOrganizationSpec(JSON.parse(readFileSync(specPath, 'utf-8')));
+            if (
+              parsed.success &&
+              parsed.data.organization.name.trim().toLowerCase() === row.name.trim().toLowerCase()
+            ) {
+              organizationSpec = parsed.data;
+            }
+          }
+        } catch {
+          // Ignore optional bundled spec fallback errors
+        }
+      }
+
       const envLanguages = process.env.SUPPORTED_LANGUAGES
         ?.split(',')
         .map((l) => l.trim())
@@ -207,6 +228,11 @@ export class PostgresBusinessRepository implements BusinessRepository {
             ? ['English', 'Urdu']
             : ['English']);
 
+      const resolvedServiceAreas =
+        organizationSpec && organizationSpec.organization.serviceAreas.length > 0
+          ? organizationSpec.organization.serviceAreas
+          : areasResult.rows.map((item) => item.area_name);
+
       return {
         id: row.id,
         name: row.name,
@@ -218,7 +244,7 @@ export class PostgresBusinessRepository implements BusinessRepository {
         structuredHours,
         services: serviceCatalog.map((item) => item.name),
         serviceCatalog,
-        serviceAreas: areasResult.rows.map((item) => item.area_name),
+        serviceAreas: resolvedServiceAreas,
         pricingRules,
         emergencyPolicy: row.emergency_policy,
         pricingPolicy: row.pricing_policy,

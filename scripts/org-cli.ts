@@ -34,6 +34,18 @@ const DAY_INDEX_MAP: Record<string, number> = {
   saturday: 6,
 };
 
+function parseClockToSqlTime(raw: string): string | null {
+  const m = raw.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$/i);
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const minute = m[2] ? Number(m[2]) : 0;
+  const period = (m[3] ?? '').toUpperCase();
+  if (hour < 1 || hour > 12 || minute < 0 || minute > 59) return null;
+  if (period === 'PM' && hour !== 12) hour += 12;
+  if (period === 'AM' && hour === 12) hour = 0;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00`;
+}
+
 async function applyOrganizationSpecToDb(spec: OrganizationSpec): Promise<void> {
   loadEnvironmentFiles();
   const businessId = spec.organization.id ?? process.env.ACTIVE_BUSINESS_ID ?? NORTHSTAR_BUSINESS_ID;
@@ -86,18 +98,24 @@ async function applyOrganizationSpecToDb(spec: OrganizationSpec): Promise<void> 
       );
     }
 
-    // Sync business hours
+    // Sync business hours (display_label + open_time + close_time + is_closed)
     for (const [dayKey, dayIndex] of Object.entries(DAY_INDEX_MAP)) {
       const label = spec.businessHours[dayKey as keyof typeof spec.businessHours];
       if (typeof label !== 'string') continue;
       const isClosed = /^closed$/i.test(label.trim());
+      const parts = label.trim().split(/\s+to\s+/i);
+      const openTime = !isClosed && parts.length === 2 ? parseClockToSqlTime(parts[0]!) : null;
+      const closeTime = !isClosed && parts.length === 2 ? parseClockToSqlTime(parts[1]!) : null;
       await client.query(
         `
         UPDATE aibitsol.business_hours
-        SET display_label = $3, is_closed = $4
+        SET display_label = $3,
+            is_closed = $4,
+            open_time = COALESCE($5::time, open_time),
+            close_time = COALESCE($6::time, close_time)
         WHERE business_id = $1 AND day_of_week = $2
         `,
-        [businessId, dayIndex, label.trim(), isClosed],
+        [businessId, dayIndex, label.trim(), isClosed, openTime, closeTime],
       );
     }
 

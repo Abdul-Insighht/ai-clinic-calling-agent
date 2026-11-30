@@ -1,0 +1,200 @@
+{
+  "schemaVersion": "1.0",
+  "organization": {
+    "id": "22222222-2222-4222-8222-222222222222",
+    "name": "Stan's Heating, Air, Plumbing & Electrical",
+    "type": "home_services",
+    "description": "Trusted Greater Austin home comfort provider operating since 1954, offering AC repair, heating and furnace service, preventative HVAC maintenance, new system installations, plumbing, water heaters, and electrical services.",
+    "location": "6016 Dillard Circle, Austin, TX 78752",
+    "timezone": "America/Chicago",
+    "contactPhone": "",
+    "contactEmail": "",
+    "website": "https://www.stansac.com",
+    "serviceAreas": [
+      "Austin",
+      "Round Rock",
+      "Cedar Park",
+      "Pflugerville",
+      "Leander",
+      "Georgetown",
+      "Lakeway",
+      "Bee Cave",
+      "Manor",
+      "Buda",
+      "Kyle",
+      "Dripping Springs",
+      "Hutto",
+      "Liberty Hill",
+      "Elgin",
+      "West Lake Hills"
+    ]
+  },
+  "businessHours": {
+    "monday": "7 AM to 8 PM",
+    "tuesday": "7 AM to 8 PM",
+    "wednesday": "7 AM to 8 PM",
+    "thursday": "7 AM to 8 PM",
+    "friday": "7 AM to 8 PM",
+    "saturday": "7 AM to 8 PM",
+    "sunday": "7 AM to 8 PM",
+    "holidays": [],
+    "afterHoursBehavior": "book_next_available"
+  },
+  "services": [
+    {
+      "id": "svc_ac_repair",
+      "name": "AC Repair & Diagnostics",
+      "description": "Same-day and emergency air conditioning troubleshooting, refrigerant leaks, electrical components, and cooling restoration.",
+      "category": "Air Conditioning",
+      "bookingType": "appointment",
+      "durationMinutes": 60,
+      "priceDisplay": "Diagnostic fee and upfront flat-rate repair quote confirmed on-site before work begins",
+      "isActive": true,
+      "intakeQuestions": [
+        "What issue are you noticing with your AC right now (for example, warm air, weak airflow, or not turning on)?"
+      ],
+      "requiredCallerFields": ["fullName", "phone", "email", "address"]
+    },
+    {
+      "id": "svc_hvac_maintenance",
+      "name": "HVAC Preventative Maintenance & Tune-Up",
+      "description": "Seasonal AC or heating tune-up, system inspection, and Gold Service Club maintenance visits.",
+      "category": "Maintenance",
+      "bookingType": "appointment",
+      "durationMinutes": 60,
+      "priceDisplay": "Standard tune-up rate or included with Gold Service Club membership",
+      "isActive": true,
+      "intakeQuestions": [
+        "Are you scheduling a seasonal cooling tune-up, heating check, or a Gold Service Club visit?"
+      ],
+      "requiredCallerFields": ["fullName", "phone", "email", "address"]
+    },
+    {
+      "id": "svc_heating_repair",
+      "name": "Furnace & Heating Repair",
+      "description": "Furnace and heat pump diagnostics, ignition fixes, airflow repair, and heating system restoration.",
+      "category": "Heating",
+      "bookingType": "appointment",
+      "durationMinutes": 60,
+      "priceDisplay": "Upfront flat-rate quote provided after technician inspection",
+      "isActive": true,
+      "intakeQuestions": [
+        "Is your home heated by a gas furnace, electric furnace, or heat pump, and what problem are you noticing?"
+      ],
+      "requiredCallerFields": ["fullName", "phone", "email", "address"]
+    },
+    {
+      "id": "svc_hvac_install",
+      "name": "New HVAC System Installation & Replacement Estimate",
+      "description": "In-home sizing and replacement consultation for high-efficiency AC, furnace, or heat pump systems with Austin Energy rebate guidance.",
+      "category": "Installation",
+      "bookingType": "appointment",
+      "durationMinutes": 120,
+      "priceDisplay": "Free in-home replacement estimate; financing options available subject to credit approval",
+      "isActive": true,
+      "intakeQuestions": [
+        "Are you looking to replace an existing AC or heating unit, and roughly how old is the current system?"
+      ],
+      "requiredCallerFields": ["fullName", "phone", "email", "address"]
+    },
+    {
+      "id": "svc_plumbing",
+      "name": "Plumbing & Water Heater Service",
+      "description": "Leak repairs, drain cleaning, water heater maintenance, flushes, replacements, and sump pump service.",
+      "category": "Plumbing",
+      "bookingType": "appointment",
+      "durationMinutes": 60,
+      "priceDisplay": "Upfront quote confirmed by licensed plumber before work begins",
+      "isActive": true,
+      "intakeQuestions": [
+        "What plumbing or water heater issue do you need help with today?"
+      ],
+      "requiredCallerFields": ["fullName", "phone", "email", "address"]
+    },
+    {
+      "id": "svc_electrical",
+      "name": "Electrical & EV Charger Service",
+      "description": "Residential electrical repairs, safety inspections, standby generators, and home EV charging station installations.",
+      "category": "Electrical",
+      "bookingType": "appointment",
+      "durationMinutes": 60,
+      "priceDisplay": "Upfront quote confirmed by licensed electrician on-site",
+      "isActive": true,
+      "intakeQuestions": [
+        "What electrical repair, inspection, or EV charger installation do you need?"
+      ],
+      "requiredCallerFields": ["fullName", "phone", "email", "address"]
+    }
+  ],
+  "staff": [],
+  "availability": {
+    "defaultDurationMinutes": 60,
+    "breaks": [],
+    "blockedDates": []
+  },
+  "bookingRules": {
+    "allowBooking": true,
+    "allowReschedule": true,
+    "allowCancel": true,
+    "allowLeadCapture": true,
+    "minAdvanceNoticeMinutes": 30,
+    "requireReadbackConfirmation": true
+  },
+  "faqs": [
+    {
+      "question": "Are your technicians licensed and insured?",
+      "answer": "Yes, Stan's is fully licensed in Texas under TDLR (HVAC License TACLB38119E and Master Plumbing License M-38233) and has served Greater Austin since 1954.",
+      "category": "credentials"
+    },
+    {
+      "question": "Do you offer 24/7 emergency service?",
+      "answer": "Yes, Stan's provides 24/7 emergency HVAC and plumbing dispatch around the clock for urgent breakdowns.",
+      "category": "hours"
+    },
+    {
+      "question": "Do you offer financing or utility rebates?",
+      "answer": "Yes, financing options are available subject to credit approval through Wells Fargo Home Projects, Service Finance, A/C Credit, and Velocity Credit Union, and we assist with Austin Energy efficiency rebates.",
+      "category": "pricing"
+    },
+    {
+      "question": "What is the Gold Service Club?",
+      "answer": "Our Gold Service Club membership includes bi-annual HVAC tune-ups, an annual plumbing inspection, water heater flush, priority scheduling, and repair discounts.",
+      "category": "maintenance"
+    }
+  ],
+  "customerInfo": {
+    "callerLabel": "Homeowner",
+    "locationLabel": "Service Address",
+    "bookingUnit": "Service Visit",
+    "fulfillmentMode": "on_site",
+    "askCallerAddress": true,
+    "requiredFields": ["fullName", "phone", "email", "address"]
+  },
+  "escalationRules": {
+    "emergencyPolicy": "For dangerous situations such as a gas smell, carbon monoxide alarm, or active electrical sparking/fire hazard, instruct the homeowner to leave the property immediately and call 911 or their local gas/electric utility before dispatching a technician. Never attempt technical diagnosis of a gas leak.",
+    "pricingPolicy": "Never invent exact dollar prices or unverified discounts. Explain that Stan's provides upfront flat-rate pricing on-site after technician diagnostics, and financing or Austin Energy rebate options are available for qualifying installations.",
+    "humanTransferTriggers": [
+      "Caller reports an active gas leak, flooding, or electrical hazard",
+      "Caller requests to speak directly with dispatch or billing"
+    ],
+    "transferPhone": "",
+    "acceptedPaymentMethods": ["Credit Card", "Cash", "Wells Fargo Home Projects", "Service Finance", "A/C Credit"]
+  },
+  "communication": {
+    "emailConfirmation": true,
+    "whatsappConfirmation": true,
+    "phoneCallback": true
+  },
+  "aiInstructions": {
+    "assistantName": "Sarah",
+    "voice": "Aoede",
+    "tone": "warm, helpful, concise, and professional",
+    "languages": ["English"],
+    "defaultLanguage": "English",
+    "greeting": "Thank you for calling Stan's Heating, Air, Plumbing & Electrical! This is Sarah, how can I help you today?",
+    "prohibitedClaims": [
+      "Never invent exact repair prices, unverified discounts, or guaranteed arrival times.",
+      "Never give DIY instructions for gas leaks or live electrical panels."
+    ]
+  }
+}

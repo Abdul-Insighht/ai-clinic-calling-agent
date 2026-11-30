@@ -9,9 +9,9 @@ import {
 import { parseOrganizationSpec } from '../../src/models/organization-spec.ts';
 
 describe('Universal Single-Tenant Organization Configuration', () => {
-  it('validates and compiles the active CareFirst Medical Clinic config with zero regression', () => {
+  it('validates and compiles the backed-up CareFirst Medical Clinic config with zero regression', () => {
     const raw = JSON.parse(
-      readFileSync(resolve(process.cwd(), 'config/organization.json'), 'utf8'),
+      readFileSync(resolve(process.cwd(), 'config/org-carefirst-clinic.json'), 'utf8'),
     ) as unknown;
     const parsed = parseOrganizationSpec(raw);
     expect(parsed.success).toBe(true);
@@ -28,6 +28,27 @@ describe('Universal Single-Tenant Organization Configuration', () => {
     expect(labels.callerLabel).toBe('Patient');
     expect(labels.locationLabel).toBe('Clinic Location');
     expect(labels.askCallerAddress).toBe(false);
+  });
+
+  it('validates and compiles the active USA HVAC config (Stan\'s Heating, Air, Plumbing & Electrical)', () => {
+    const raw = JSON.parse(
+      readFileSync(resolve(process.cwd(), 'config/organization.json'), 'utf8'),
+    ) as unknown;
+    const parsed = parseOrganizationSpec(raw);
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+
+    const prompt = compileOrganizationPrompt(parsed.data);
+    expect(prompt).toContain("Stan's Heating, Air, Plumbing & Electrical");
+    expect(prompt).toContain('6016 Dillard Circle, Austin, TX 78752');
+    expect(prompt).toContain('AC Repair & Diagnostics');
+    expect(prompt).toContain('Refer to callers as "Homeowner"');
+    expect(prompt).toContain("Collect the Homeowner's Service Address before booking.");
+
+    const labels = compileNotificationLabels(parsed.data);
+    expect(labels.callerLabel).toBe('Homeowner');
+    expect(labels.locationLabel).toBe('Service Address');
+    expect(labels.askCallerAddress).toBe(true);
   });
 
   it('validates the blank universal master template cleanly', () => {
