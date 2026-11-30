@@ -165,7 +165,15 @@ export function createUpdateAppointmentTool(
         }
       }
 
-      if (!callerConfirmedDetails || (isLiveVoiceSession && !draftMatchesAndCallerReplied)) {
+      const verifiedWithoutPriorDraft =
+        callerConfirmedDetails &&
+        pendingDraft === null &&
+        (!finalVerified.customerEmail || Boolean(spelledEmailLetters));
+
+      if (
+        !callerConfirmedDetails ||
+        (isLiveVoiceSession && !draftMatchesAndCallerReplied && !verifiedWithoutPriorDraft)
+      ) {
         if (isLiveVoiceSession) {
           pendingDraft = {
             bookingId: normalizedBookingId,

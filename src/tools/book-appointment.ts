@@ -175,7 +175,18 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
         }
       }
 
-      if (!callerConfirmedDetails || (isLiveVoiceSession && !draftMatchesAndCallerReplied)) {
+      // Single-confirmation optimization: if caller already confirmed (callerConfirmedDetails: true)
+      // and either no email was provided or spelledEmailLetters was verified deterministically by the gateway,
+      // allow booking on the first "Yes" without forcing a redundant second confirmation!
+      const verifiedWithoutPriorDraft =
+        callerConfirmedDetails &&
+        pendingDraft === null &&
+        (!finalVerified.customerEmail || Boolean(spelledEmailLetters));
+
+      if (
+        !callerConfirmedDetails ||
+        (isLiveVoiceSession && !draftMatchesAndCallerReplied && !verifiedWithoutPriorDraft)
+      ) {
         if (isLiveVoiceSession) {
           pendingDraft = {
             slotId,

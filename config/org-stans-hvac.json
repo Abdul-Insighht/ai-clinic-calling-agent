@@ -44,11 +44,11 @@
     {
       "id": "svc_ac_repair",
       "name": "AC Repair & Diagnostics",
-      "description": "Same-day and emergency air conditioning troubleshooting, refrigerant leaks, electrical components, and cooling restoration.",
+      "description": "Same-day and 24/7 emergency air conditioning troubleshooting, refrigerant leaks, electrical components, and cooling restoration.",
       "category": "Air Conditioning",
       "bookingType": "appointment",
       "durationMinutes": 60,
-      "priceDisplay": "Diagnostic fee and upfront flat-rate repair quote confirmed on-site before work begins",
+      "priceDisplay": "Upfront flat-rate quote on-site after diagnostic; $100 off HVAC repair web special (Gold Service Club members get 15% off); free same-day second opinion with competitor estimate",
       "isActive": true,
       "intakeQuestions": [
         "What issue are you noticing with your AC right now (for example, warm air, weak airflow, or not turning on)?"
@@ -58,25 +58,25 @@
     {
       "id": "svc_hvac_maintenance",
       "name": "HVAC Preventative Maintenance & Tune-Up",
-      "description": "Seasonal AC or heating tune-up, system inspection, and Gold Service Club maintenance visits.",
+      "description": "Seasonal AC or furnace check-up, precision system tune-up, and Gold Service Club maintenance visits.",
       "category": "Maintenance",
       "bookingType": "appointment",
       "durationMinutes": 60,
-      "priceDisplay": "Standard tune-up rate or included with Gold Service Club membership",
+      "priceDisplay": "$89 AC/Furnace check-up web special with 6-month No Breakdown Guarantee (credited toward repair if it breaks down), or included in Gold Service Club (2 tune-ups/year)",
       "isActive": true,
       "intakeQuestions": [
-        "Are you scheduling a seasonal cooling tune-up, heating check, or a Gold Service Club visit?"
+        "Are you scheduling the $89 seasonal AC/furnace check-up or a Gold Service Club maintenance visit?"
       ],
       "requiredCallerFields": ["fullName", "phone", "email", "address"]
     },
     {
       "id": "svc_heating_repair",
       "name": "Furnace & Heating Repair",
-      "description": "Furnace and heat pump diagnostics, ignition fixes, airflow repair, and heating system restoration.",
+      "description": "Furnace and heat pump diagnostics, ignition fixes, airflow repair, and 24/7 emergency heating restoration.",
       "category": "Heating",
       "bookingType": "appointment",
       "durationMinutes": 60,
-      "priceDisplay": "Upfront flat-rate quote provided after technician inspection",
+      "priceDisplay": "Upfront flat-rate quote on-site after technician inspection; $100 off HVAC repair web special (Gold Service Club members get 15% off)",
       "isActive": true,
       "intakeQuestions": [
         "Is your home heated by a gas furnace, electric furnace, or heat pump, and what problem are you noticing?"
@@ -86,11 +86,11 @@
     {
       "id": "svc_hvac_install",
       "name": "New HVAC System Installation & Replacement Estimate",
-      "description": "In-home sizing and replacement consultation for high-efficiency AC, furnace, or heat pump systems with Austin Energy rebate guidance.",
+      "description": "In-home sizing and replacement consultation for high-efficiency AC, furnace, or heat pump systems with Austin Energy rebate guidance and 1-Year Replacement, Lowest Price, Temperature (25-degree), and No Lemon guarantees.",
       "category": "Installation",
       "bookingType": "appointment",
       "durationMinutes": 120,
-      "priceDisplay": "Free in-home replacement estimate; financing options available subject to credit approval",
+      "priceDisplay": "Free in-home replacement estimate; up to 10% off (up to $2,000) on a full system OR 0% APR for 60 months financing (subject to credit approval) plus Austin Energy rebates",
       "isActive": true,
       "intakeQuestions": [
         "Are you looking to replace an existing AC or heating unit, and roughly how old is the current system?"
@@ -100,28 +100,28 @@
     {
       "id": "svc_plumbing",
       "name": "Plumbing & Water Heater Service",
-      "description": "Leak repairs, drain cleaning, water heater maintenance, flushes, replacements, and sump pump service.",
+      "description": "Standard and tankless water heater repair/replacement, drain cleaning, hydro jetting, camera inspections, leak detection, gas lines, and sump pumps.",
       "category": "Plumbing",
       "bookingType": "appointment",
       "durationMinutes": 60,
-      "priceDisplay": "Upfront quote confirmed by licensed plumber before work begins",
+      "priceDisplay": "Upfront on-site quote by licensed plumber; 10% off (up to $300) on a standard water heater; 10% community discount (up to $1,000) for seniors, teachers, first responders & military",
       "isActive": true,
       "intakeQuestions": [
-        "What plumbing or water heater issue do you need help with today?"
+        "What plumbing, drain, or water heater issue do you need help with today?"
       ],
       "requiredCallerFields": ["fullName", "phone", "email", "address"]
     },
     {
       "id": "svc_electrical",
       "name": "Electrical & EV Charger Service",
-      "description": "Residential electrical repairs, safety inspections, standby generators, and home EV charging station installations.",
+      "description": "Residential electrical repairs, breaker panel upgrades, safety inspections, whole-home standby generators (Generac), and Tesla/JuiceBox EV charger installations.",
       "category": "Electrical",
       "bookingType": "appointment",
       "durationMinutes": 60,
-      "priceDisplay": "Upfront quote confirmed by licensed electrician on-site",
+      "priceDisplay": "Upfront on-site quote by licensed electrician; 10% off (up to $1,000) on a Whole Home Generator or $100 off qualifying repair special",
       "isActive": true,
       "intakeQuestions": [
-        "What electrical repair, inspection, or EV charger installation do you need?"
+        "What electrical repair, generator, or EV charger installation do you need?"
       ],
       "requiredCallerFields": ["fullName", "phone", "email", "address"]
     }
@@ -152,14 +152,19 @@
       "category": "hours"
     },
     {
-      "question": "Do you offer financing or utility rebates?",
-      "answer": "Yes, financing options are available subject to credit approval through Wells Fargo Home Projects, Service Finance, A/C Credit, and Velocity Credit Union, and we assist with Austin Energy efficiency rebates.",
-      "category": "pricing"
+      "question": "What warranties and guarantees do you offer on new HVAC installations?",
+      "answer": "Stan's backs installations with a 1-Year Replacement Guarantee, Lowest Price Guarantee (apples-to-apples), 25-degree Temperature Guarantee, and a 1-Year No Lemon Guarantee on outdoor compressors.",
+      "category": "warranties"
     },
     {
-      "question": "What is the Gold Service Club?",
-      "answer": "Our Gold Service Club membership includes bi-annual HVAC tune-ups, an annual plumbing inspection, water heater flush, priority scheduling, and repair discounts.",
+      "question": "What is included in the Gold Service Club?",
+      "answer": "Gold Service Club includes 2 precision HVAC tune-ups per year, an annual plumbing inspection, an annual water heater flush, priority scheduling, and 15% off all repairs. Household membership pricing is quoted based on the number of systems.",
       "category": "maintenance"
+    },
+    {
+      "question": "Do you offer financing, rebates, or community discounts?",
+      "answer": "Yes, financing options (including 0% APR for 60 months on qualifying systems, subject to credit approval) are available through Wells Fargo Home Projects, Service Finance, A/C Credit, and Velocity Credit Union, plus Austin Energy rebates and 10% off (up to $1,000) for seniors, teachers, first responders, and military.",
+      "category": "pricing"
     }
   ],
   "customerInfo": {
@@ -172,7 +177,7 @@
   },
   "escalationRules": {
     "emergencyPolicy": "For dangerous situations such as a gas smell, carbon monoxide alarm, or active electrical sparking/fire hazard, instruct the homeowner to leave the property immediately and call 911 or their local gas/electric utility before dispatching a technician. Never attempt technical diagnosis of a gas leak.",
-    "pricingPolicy": "Never invent exact dollar prices or unverified discounts. Explain that Stan's provides upfront flat-rate pricing on-site after technician diagnostics, and financing or Austin Energy rebate options are available for qualifying installations.",
+    "pricingPolicy": "Share only verified published specials ($89 AC/furnace check-up, $100 off HVAC repair, free in-home replacement estimate with up to $2,000 off or 0% APR/60m financing, 10% off up to $300 on standard water heaters, 10% off up to $1,000 on whole-home generators, 15% Gold Club repair discount, 10% community discount). Never invent unlisted flat prices; explain that exact repair/install quotes are confirmed upfront on-site after inspection.",
     "humanTransferTriggers": [
       "Caller reports an active gas leak, flooding, or electrical hazard",
       "Caller requests to speak directly with dispatch or billing"
@@ -189,7 +194,7 @@
     "assistantName": "Sarah",
     "voice": "Aoede",
     "tone": "warm, helpful, concise, and professional",
-    "languages": ["English"],
+    "languages": ["English", "Urdu"],
     "defaultLanguage": "English",
     "greeting": "Thank you for calling Stan's Heating, Air, Plumbing & Electrical! This is Sarah, how can I help you today?",
     "prohibitedClaims": [
