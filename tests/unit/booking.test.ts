@@ -547,11 +547,16 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     expect(parseSpelledText('M-U-H-A-M-M-A-D D-A-N-I-Y-A-L')).toBe('Muhammad Daniyal');
     expect(parseSpelledText('m u h a m m a d space d a n i y a l')).toBe('Muhammad Daniyal');
     expect(parseSpelledText('D-A-N-I-Y-A-L', 'Muhammad Danial')).toBe('Muhammad Daniyal');
-    // Multi-word name spelled without spaces/commas preserves original word boundaries
+    // Multi-word names spelled without commas preserve word boundaries with spaces (never commas!)
     expect(
       parseSpelledText('m u h a m m a d a b d u l r e h m a n', 'Muhammad Abdul Rahman'),
     ).toBe('Muhammad Abdul Rehman');
-    expect(parseSpelledText('j o h n s m i t h', 'John Smyth')).toBe('John Smith');
+    expect(
+      parseSpelledText(
+        'm u h a m m a d d a n i y a l z a f a r m a l i k',
+        'Muhammad Danial Zafar Malik',
+      ),
+    ).toBe('Muhammad Daniyal Zafar Malik');
     expect(parseSpelledPhone('plus nine two three two eight three one two one seven zero two')).toBe(
       '+923283121702',
     );
@@ -615,7 +620,7 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     });
     const chosen = slots.availableSlots[0]!;
 
-    // 0) Live voice session blocks booking if email was neither provided nor explicitly declined
+    // 1) Initial booking: live voice guard blocks if email was never asked or declined
     const liveCtx = { ...northstarContext, callId: 'spell-gate-call', userTurnCount: 4 };
     const bookTool = createBookAppointmentTool(liveCtx, booking);
     const missingEmail = (await bookTool.execute(
@@ -631,12 +636,12 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     expect(missingEmail.success).toBe(false);
     expect(missingEmail.error).toBe('EMAIL_REQUIRED');
 
-    // 1) Initial booking: silent draft check (callerConfirmedDetails: false) with unified spelling gateway
+    // Silent draft check (callerConfirmedDetails: false) with unified spelling gateway
     const draft = (await bookTool.execute(
       {
         slotId: chosen.slotId,
         customerName: 'Muhammad Danial', // simulated LLM autocorrect drop
-        spelledNameLetters: 'M-U-H-A-M-M-A-D D-A-N-I-Y-A-L',
+        spelledNameLetters: 'M-U-H-A-M-M-A-D, D-A-N-I-Y-A-L',
         phone: '03283121702',
         customerEmail: 'malikdanialzafar@gmail.com', // simulated LLM autocorrect drop
         spelledEmailLetters: 'm a l i k d a n i y a l z a f a r at gmail dot com',
@@ -649,6 +654,7 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
       error?: string;
       verifiedEmail?: string | null;
       spelledNameForReadback?: string | null;
+      spelledPhoneForReadback?: string | null;
       spelledEmailForReadback?: string | null;
     };
 
@@ -656,6 +662,7 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     expect(draft.error).toBe('CONFIRMATION_REQUIRED');
     expect(draft.verifiedEmail).toBe('malikdaniyalzafar@gmail.com');
     expect(draft.spelledNameForReadback).toContain('D - A - N - I - Y - A - L');
+    expect(draft.spelledPhoneForReadback).toBe('0 - 3 - 2 - 8 - 3 - 1 - 2 - 1 - 7 - 0 - 2');
     expect(draft.spelledEmailForReadback).toContain('D - A - N - I - Y - A - L');
 
     // Caller confirms ONCE on next turn — even if LLM drops spelled* params and drifts back to

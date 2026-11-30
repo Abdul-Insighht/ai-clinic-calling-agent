@@ -146,63 +146,59 @@ function parseSpelledTextChunk(chunk: string): string {
   return words.join(' ').trim();
 }
 
-function alignSpelledWordsToFallback(
-  joinedLetters: string,
-  fallbackWords: string[],
-): string | null {
-  const n = joinedLetters.length;
+function alignJoinedSpelledWords(joined: string, fallbackWords: string[]): string | null {
+  const n = joined.length;
   const k = fallbackWords.length;
   if (k < 2 || n < k) return null;
 
-  const fallbackTotalLen = fallbackWords.reduce((sum, w) => sum + w.length, 0);
-  // Only attempt full-name alignment when joined length is reasonably close to total fallback length
-  if (Math.abs(n - fallbackTotalLen) > Math.max(4, Math.floor(fallbackTotalLen * 0.35))) {
-    return null;
-  }
+  const totalFallbackLen = fallbackWords.reduce((sum, w) => sum + w.length, 0);
+  // Only align as a full multi-word name when joined length is reasonably close to total fallback length
+  const maxLenDiff = Math.max(4, Math.ceil(totalFallbackLen * 0.35));
+  if (Math.abs(n - totalFallbackLen) > maxLenDiff) return null;
 
-  // dp[i][j] = min total Levenshtein distance partitioning joinedLetters[0..j) into i words
+  // dp[w][i] = min total Levenshtein distance to split joined[0..i) into w words
   const INF = 1e9;
   const dp: number[][] = Array.from({ length: k + 1 }, () => new Array<number>(n + 1).fill(INF));
   const splitAt: number[][] = Array.from({ length: k + 1 }, () => new Array<number>(n + 1).fill(-1));
   dp[0]![0] = 0;
 
-  for (let i = 1; i <= k; i += 1) {
-    const targetWord = fallbackWords[i - 1]!;
-    for (let j = i; j <= n - (k - i); j += 1) {
-      for (let prev = i - 1; prev < j; prev += 1) {
-        const base = dp[i - 1]![prev]!;
-        if (base >= INF) continue;
-        const slice = joinedLetters.slice(prev, j);
-        const cost = base + levenshteinDistance(slice, targetWord);
-        if (cost < dp[i]![j]!) {
-          dp[i]![j] = cost;
-          splitAt[i]![j] = prev;
+  for (let w = 1; w <= k; w += 1) {
+    const targetWord = fallbackWords[w - 1]!.toLowerCase();
+    for (let end = w; end <= n - (k - w); end += 1) {
+      for (let start = w - 1; start < end; start += 1) {
+        const prevCost = dp[w - 1]![start]!;
+        if (prevCost >= INF) continue;
+        const slice = joined.slice(start, end);
+        const cost = prevCost + levenshteinDistance(slice, targetWord);
+        if (cost < dp[w]![end]!) {
+          dp[w]![end] = cost;
+          splitAt[w]![end] = start;
         }
       }
     }
   }
 
-  const totalCost = dp[k]![n]!;
-  const maxAllowedCost = Math.max(3, Math.floor(n * 0.35));
-  if (totalCost > maxAllowedCost) return null;
+  const bestCost = dp[k]![n]!;
+  const maxAllowedTotalCost = Math.max(3, Math.floor(totalFallbackLen * 0.45));
+  if (bestCost > maxAllowedTotalCost) return null;
 
-  const result: string[] = [];
-  let end = n;
-  for (let i = k; i >= 1; i -= 1) {
-    const start = splitAt[i]![end]!;
+  const slices: string[] = [];
+  let pos = n;
+  for (let w = k; w >= 1; w -= 1) {
+    const start = splitAt[w]![pos]!;
     if (start < 0) return null;
-    result.unshift(titleCaseWord(joinedLetters.slice(start, end).toLowerCase()));
-    end = start;
+    slices.push(titleCaseWord(joined.slice(start, pos).toLowerCase()));
+    pos = start;
   }
-
-  return result.join(' ');
+  slices.reverse();
+  return slices.join(' ');
 }
 
 /**
  * Deterministically reconstructs any spelled name or text phrase from letter-by-letter input.
  * Supports "M-U-H-A-M-M-A-D, D-A-N-I-Y-A-L", "m u h a m m a d space d a n i y a l",
- * joined full-name spelling ("m u h a m m a d a b d u l r e h m a n" aligned to "Muhammad Abdul Rahman"),
- * and partial spelling ("D-A-N-I-Y-A-L" merged into "Muhammad Danial").
+ * joined full-name spelling aligned to fallbackText word boundaries (no commas in output, only spaces),
+ * and partial single-word spelling ("D-A-N-I-Y-A-L" merged into "Muhammad Danial").
  */
 export function parseSpelledText(spelled?: string, fallbackText?: string): string | null {
   if (!spelled) return null;
@@ -225,13 +221,13 @@ export function parseSpelledText(spelled?: string, fallbackText?: string): strin
     if (spelledWords.length === 1 && fallbackWords.length >= 2) {
       const target = spelledWords[0]!;
 
-      // Case A: Caller spelled the entire multi-word name without explicit space/comma markers
-      const aligned = alignSpelledWordsToFallback(target, fallbackWords);
-      if (aligned) {
-        return aligned;
+      // First try full multi-word alignment (e.g. "muhammaddaniyalzafarmalik" -> "Muhammad Daniyal Zafar Malik")
+      const alignedFull = alignJoinedSpelledWords(target.toLowerCase(), fallbackWords);
+      if (alignedFull) {
+        return alignedFull;
       }
 
-      // Case B: Caller only spelled a single word (e.g. first or last name) — replace only that word
+      // Otherwise treat as single-word partial spelling and replace only the closest matching word
       let bestIdx = -1;
       let bestDist = Infinity;
       for (let i = 0; i < fallbackWords.length; i += 1) {
@@ -411,7 +407,18 @@ export function spellWordsForVoice(text?: string): string | null {
   if (!text) return null;
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return null;
-  return words.map((w) => w.split('').map((ch) => ch.toUpperCase()).join(' - ')).join(', ');
+  return words.map((w) => w.split('').map((ch) => ch.toUpperCase()).join(' - ')).join('   ');
+}
+
+export function spellPhoneForVoice(phone?: string): string | null {
+  if (!phone) return null;
+  const cleaned = phone.trim().replace(/[^\d+]/g, '');
+  if (!cleaned) return null;
+  const hasPlus = cleaned.startsWith('+');
+  const digits = hasPlus ? cleaned.slice(1) : cleaned;
+  if (!digits) return null;
+  const spelledDigits = digits.split('').join(' - ');
+  return hasPlus ? `plus ${spelledDigits}` : spelledDigits;
 }
 
 export interface ResolvedEmailResult {
@@ -482,6 +489,7 @@ export interface CallerDetailsGatewayResult {
   verified: VerifiedCallerDetails;
   readback: {
     spelledNameForReadback: string | null;
+    spelledPhoneForReadback: string | null;
     spelledEmailForReadback: string | null;
   };
   corrections: SpellingCorrectionRecord[];
@@ -543,6 +551,7 @@ export function verifyCallerDetailsGateway(
     },
     readback: {
       spelledNameForReadback: spellWordsForVoice(verifiedName),
+      spelledPhoneForReadback: spellPhoneForVoice(verifiedPhone),
       spelledEmailForReadback: resolvedEmail.spelledForVoice,
     },
     corrections,

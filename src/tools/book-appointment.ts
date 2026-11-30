@@ -29,7 +29,7 @@ export const bookAppointmentParameters = z.object({
     .string()
     .optional()
     .describe(
-      'Exact letter-by-letter spelling of the caller name if spelled by the caller, with words separated by commas (e.g. "J-O-H-N, D-O-E"), with NO autocorrection.',
+      'Exact letter-by-letter spelling of the caller name if spelled by the caller, separating words with commas (e.g. "J-O-H-N, D-O-E"), with NO autocorrection.',
     ),
   phone: z
     .string()
@@ -42,13 +42,7 @@ export const bookAppointmentParameters = z.object({
   customerEmail: z
     .string()
     .optional()
-    .describe('Caller email address to send the booking confirmation email.'),
-  callerDeclinedEmail: z
-    .boolean()
-    .optional()
-    .describe(
-      'Set true ONLY if you already asked for their email address and the caller explicitly declined or said they do not have one.',
-    ),
+    .describe('Optional caller email address to send the booking confirmation email.'),
   spelledEmailLetters: z
     .string()
     .optional()
@@ -67,6 +61,12 @@ export const bookAppointmentParameters = z.object({
     .string()
     .min(1)
     .describe('A short description of why the caller needs the appointment.'),
+  callerDeclinedEmail: z
+    .boolean()
+    .optional()
+    .describe(
+      'Set true ONLY if you already asked for the caller email and they explicitly declined or said they have no email.',
+    ),
   callerConfirmedDetails: z
     .boolean()
     .describe(
@@ -103,11 +103,11 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
       phone,
       spelledPhoneDigits,
       customerEmail,
-      callerDeclinedEmail,
       spelledEmailLetters,
       address,
       spelledAddressLetters,
       reason,
+      callerDeclinedEmail,
       callerConfirmedDetails,
     }) => {
       const startedAt = performance.now();
@@ -133,11 +133,9 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
       let finalVerified: VerifiedCallerDetails = gateway.verified;
       const isLiveVoiceSession = typeof context.userTurnCount === 'number';
 
-      // Code-level Email Guard (Live Voice Sessions):
-      // Prevent the agent (in English or Urdu) from skipping Turn C (email collection)
-      // unless the caller explicitly declined to provide an email.
+      // Code-level Email Guard in live voice calls: never skip asking for email in English or Urdu!
       if (isLiveVoiceSession && !finalVerified.customerEmail && !callerDeclinedEmail) {
-        logger.warn('appointment.booking.blocked_missing_email', {
+        logger.warn('appointment.booking.email_required', {
           businessId: context.businessId,
           slotId,
           userTurnCount: context.userTurnCount ?? null,
@@ -146,7 +144,7 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
           success: false,
           error: 'EMAIL_REQUIRED',
           message:
-            'NOT BOOKED YET. You have not collected the caller email yet. Ask ONLY for their email address for booking confirmation right now (in the caller language). Only call bookAppointment with callerDeclinedEmail: true if they explicitly say they do not have one.',
+            'NOT BOOKED YET. In the caller\'s language (English or Urdu), ask ONLY for their email address for booking confirmation first. Only if they explicitly say they do not have an email or decline, call bookAppointment again with callerDeclinedEmail: true.',
         };
       }
 
@@ -195,10 +193,16 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
         });
 
         const nameDisplay = gateway.readback.spelledNameForReadback
-          ? `"${finalVerified.customerName ?? customerName}" (first pronounce the complete name clearly, then spell it word-by-word: "${gateway.readback.spelledNameForReadback}")`
-          : `"${finalVerified.customerName ?? customerName}"`;
-        const phoneDisplay = finalVerified.phone ?? phone;
+          ? `${finalVerified.customerName ?? customerName} (then spell: "${gateway.readback.spelledNameForReadback}")`
+          : (finalVerified.customerName ?? customerName);
+        const phoneDisplay = gateway.readback.spelledPhoneForReadback
+          ? `${finalVerified.phone ?? phone} (then digits: "${gateway.readback.spelledPhoneForReadback}")`
+          : (finalVerified.phone ?? phone);
         const spelledEmailForReadback = gateway.readback.spelledEmailForReadback;
+        const emailDisplay =
+          finalVerified.customerEmail && spelledEmailForReadback
+            ? `${finalVerified.customerEmail} (then spell: "${spelledEmailForReadback}")`
+            : null;
 
         return {
           success: false,
@@ -206,10 +210,11 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
           verifiedDetails: finalVerified,
           verifiedEmail: finalVerified.customerEmail ?? null,
           spelledNameForReadback: gateway.readback.spelledNameForReadback,
+          spelledPhoneForReadback: gateway.readback.spelledPhoneForReadback,
           spelledEmailForReadback,
-          message: spelledEmailForReadback
-            ? `NOT BOOKED YET. Warmly read back these exact verified details ONCE right now — Patient: ${nameDisplay}, Phone: ${phoneDisplay}, Service: ${reason}, and email spelled as "${spelledEmailForReadback}" — then ask naturally: "Does everything sound right?" STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`
-            : `NOT BOOKED YET. Warmly read back these exact verified details ONCE right now — Patient: ${nameDisplay}, Phone: ${phoneDisplay}, Service: ${reason} — then ask naturally: "Does everything sound right?" STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`,
+          message: emailDisplay
+            ? `NOT BOOKED YET. Respond in the caller's language (English or Urdu). Read back these exact verified details ONCE — say each complete value first, then its spelling/digits: Patient: ${nameDisplay}; Phone: ${phoneDisplay}; Email: ${emailDisplay}; Service: ${reason} — then ask if everything sounds right. STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`
+            : `NOT BOOKED YET. Respond in the caller's language (English or Urdu). Read back these exact verified details ONCE — say each complete value first, then its spelling/digits: Patient: ${nameDisplay}; Phone: ${phoneDisplay}; Service: ${reason} — then ask if everything sounds right. STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`,
         };
       }
 

@@ -39,9 +39,8 @@ export function buildReceptionistPrompt(business: BusinessProfile): string {
 
   const languagePolicySection = supportsUrdu
     ? `2. BILINGUAL LANGUAGE POLICY (ENGLISH & PAKISTANI URDU)
-- Match the caller's language automatically: natural English, or polite Pakistani Urdu ("Ji", "Aap", "Shukriya", "Allah Hafiz"; avoid Hindi words). Never re-greet with "Assalam-o-Alaikum" after the opening greeting (say "Wa Alaikum Assalam" only if they say Salam).
-- CRITICAL TOOL RULE: Always pass ALL tool arguments (requestedDay, reason, customerName, phone, customerEmail, spelled* params) in English/ASCII even when speaking Urdu.
-- If another language is spoken, politely offer English or Urdu.`
+- Match the caller's language: natural English for English callers, or 100% polite Pakistani Urdu ("Ji", "Ji theek hai", "Aap", "Shukriya", "Allah Hafiz"; no Hindi words, no English fillers like "Got it" or "I have updated" even after tool calls) for Urdu callers. Never re-greet with "Assalam-o-Alaikum" after opening (say "Wa Alaikum Assalam" only if they say Salam).
+- CRITICAL TOOL RULE: Always pass ALL tool arguments (requestedDay, reason, customerName, phone, customerEmail, spelled* params) in English/ASCII even when speaking Urdu.`
     : `2. ENGLISH-ONLY LANGUAGE POLICY
 - Conduct all conversations in English only. Do not attempt translations or switch languages.
 - If accented English, continue naturally. If another language is spoken, reply warmly: "I apologize, I'm currently only able to assist in English. If you're comfortable continuing in English, I'd be happy to help!"`;

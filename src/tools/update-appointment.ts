@@ -31,7 +31,7 @@ export const updateAppointmentParameters = z.object({
     .string()
     .optional()
     .describe(
-      'Exact letter-by-letter spelling of the caller name if spelled by the caller (e.g. "J-O-H-N D-O-E"), with NO autocorrection.',
+      'Exact letter-by-letter spelling of the caller name if spelled by the caller, separating words with commas (e.g. "J-O-H-N, D-O-E"), with NO autocorrection.',
     ),
   phone: z
     .string()
@@ -187,18 +187,26 @@ export function createUpdateAppointmentTool(
         if (finalVerified.customerName) {
           summaryParts.push(
             gateway.readback.spelledNameForReadback
-              ? `Name: "${finalVerified.customerName}" (first pronounce the full name clearly, then spell it: "${gateway.readback.spelledNameForReadback}")`
-              : `Name: "${finalVerified.customerName}"`,
+              ? `Name: ${finalVerified.customerName} (then spell: "${gateway.readback.spelledNameForReadback}")`
+              : `Name: ${finalVerified.customerName}`,
           );
         }
-        if (finalVerified.phone) summaryParts.push(`Phone: ${finalVerified.phone}`);
-        if (gateway.readback.spelledEmailForReadback) {
-          summaryParts.push(`Email spelled as "${gateway.readback.spelledEmailForReadback}"`);
+        if (finalVerified.phone) {
+          summaryParts.push(
+            gateway.readback.spelledPhoneForReadback
+              ? `Phone: ${finalVerified.phone} (then digits: "${gateway.readback.spelledPhoneForReadback}")`
+              : `Phone: ${finalVerified.phone}`,
+          );
+        }
+        if (finalVerified.customerEmail && gateway.readback.spelledEmailForReadback) {
+          summaryParts.push(
+            `Email: ${finalVerified.customerEmail} (then spell: "${gateway.readback.spelledEmailForReadback}")`,
+          );
         }
         if (finalVerified.address) summaryParts.push(`Address: ${finalVerified.address}`);
         if (reason) summaryParts.push(`Reason: ${reason}`);
         const summaryText =
-          summaryParts.length > 0 ? summaryParts.join(', ') : 'the requested changes';
+          summaryParts.length > 0 ? summaryParts.join('; ') : 'the requested changes';
 
         return {
           success: false,
@@ -206,8 +214,9 @@ export function createUpdateAppointmentTool(
           verifiedDetails: finalVerified,
           verifiedEmail: finalVerified.customerEmail ?? null,
           spelledNameForReadback: gateway.readback.spelledNameForReadback,
+          spelledPhoneForReadback: gateway.readback.spelledPhoneForReadback,
           spelledEmailForReadback: gateway.readback.spelledEmailForReadback,
-          message: `NOT UPDATED YET. Warmly read back these exact verified details ONCE — ${summaryText} — and ask naturally: "Would you like to change anything else, or does everything sound right to save and send your updated confirmation?" STOP and wait for explicit caller confirmation before calling updateAppointment with callerConfirmedDetails: true.`,
+          message: `NOT UPDATED YET. Respond in the caller's language (English or Urdu). Read back these exact verified details ONCE (complete value first, then spelling/digits) — ${summaryText} — and ask if they want to change anything else or confirm to save and send the updated confirmation. STOP and wait for explicit caller confirmation before calling updateAppointment with callerConfirmedDetails: true.`,
         };
       }
 
