@@ -483,7 +483,7 @@ export function verifyCallerDetailsGateway(
       address: verifiedAddress,
     },
     readback: {
-      spelledNameForReadback: input.spelledNameLetters ? spellWordsForVoice(verifiedName) : null,
+      spelledNameForReadback: spellWordsForVoice(verifiedName),
       spelledEmailForReadback: resolvedEmail.spelledForVoice,
     },
     corrections,
