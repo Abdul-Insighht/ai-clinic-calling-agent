@@ -7,10 +7,12 @@ import { InMemoryBusinessRepository } from '../../src/repositories/business-repo
 import { AvailabilityService } from '../../src/services/availability-service.ts';
 import { BookingService } from '../../src/services/booking-service.ts';
 import { BusinessService } from '../../src/services/business-service.ts';
+import { parseSpelledEmail, resolveVerifiedEmail } from '../../src/lib/email-spelling.ts';
 import { createBookAppointmentTool } from '../../src/tools/book-appointment.ts';
 import { createCancelAppointmentTool } from '../../src/tools/cancel-appointment.ts';
 import { createGetAppointmentDetailsTool } from '../../src/tools/get-appointment-details.ts';
 import { createRescheduleAppointmentTool } from '../../src/tools/reschedule-appointment.ts';
+import { createUpdateAppointmentTool } from '../../src/tools/update-appointment.ts';
 import {
   type CalendarAdapter,
   NoopCalendarAdapter,
@@ -533,5 +535,141 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
       slots.availableSlots[1]!.end,
     );
     expect(busy).toHaveLength(0);
+  });
+
+  it('deterministically reconstructs exact spelled emails without hardcoded names', () => {
+    expect(parseSpelledEmail('m a l i k d a n i y a l z a f a r at gmail dot com')).toBe(
+      'malikdaniyalzafar@gmail.com',
+    );
+    expect(
+      parseSpelledEmail('m-a-l-i-k-d-a-n-i-y-a-l-z-a-f-a-r', 'malikdanialzafar@gmail.com'),
+    ).toBe('malikdaniyalzafar@gmail.com');
+    expect(parseSpelledEmail('j o h n dot d o e underscore 4 2 at outlook dot co dot uk')).toBe(
+      'john.doe_42@outlook.co.uk',
+    );
+
+    const resolved = resolveVerifiedEmail(
+      'malikdanialzafar@gmail.com',
+      'm a l i k d a n i y a l z a f a r at gmail dot com',
+    );
+    expect(resolved.email).toBe('malikdaniyalzafar@gmail.com');
+    expect(resolved.source).toBe('spelled');
+    expect(resolved.spelledMismatch).toBe(true);
+    expect(resolved.spelledForVoice).toContain('D - A - N - I - Y - A - L');
+  });
+
+  it('enforces single-confirmation draft + spell gate on bookAppointment and updateAppointment', async () => {
+    const businessService = new BusinessService(new InMemoryBusinessRepository([demoBusiness]));
+    const appointmentRepository = new InMemoryAppointmentRepository();
+    const availability = new AvailabilityService({
+      businessService,
+      appointmentRepository,
+      calendarAdapter: new NoopCalendarAdapter(),
+    });
+    const booking = new BookingService({
+      businessService,
+      appointmentRepository,
+      calendarAdapter: new NoopCalendarAdapter(),
+    });
+
+    const slots = await availability.getAvailableSlots(northstarContext, {
+      requestedDay: 'Monday',
+      now: DateTime.now().setZone(demoBusiness.timezone),
+    });
+    const chosen = slots.availableSlots[0]!;
+
+    // 1) Initial booking: silent draft check (callerConfirmedDetails: false) with spell gate
+    const liveCtx = { ...northstarContext, callId: 'spell-gate-call', userTurnCount: 4 };
+    const bookTool = createBookAppointmentTool(liveCtx, booking);
+    const draft = (await bookTool.execute(
+      {
+        slotId: chosen.slotId,
+        customerName: 'Muhammad Daniyal',
+        phone: '03283121702',
+        customerEmail: 'malikdanialzafar@gmail.com', // simulated LLM autocorrect drop
+        spelledEmailLetters: 'm a l i k d a n i y a l z a f a r at gmail dot com',
+        reason: 'General Medical Consultation',
+        callerConfirmedDetails: false,
+      },
+      {} as never,
+    )) as {
+      success: boolean;
+      error?: string;
+      verifiedEmail?: string | null;
+      spelledEmailForReadback?: string | null;
+    };
+
+    expect(draft.success).toBe(false);
+    expect(draft.error).toBe('CONFIRMATION_REQUIRED');
+    expect(draft.verifiedEmail).toBe('malikdaniyalzafar@gmail.com');
+    expect(draft.spelledEmailForReadback).toContain('D - A - N - I - Y - A - L');
+
+    // Caller confirms ONCE on next turn -> immediately books with exact spelled email
+    liveCtx.userTurnCount = 5;
+    const finalized = (await bookTool.execute(
+      {
+        slotId: chosen.slotId,
+        customerName: 'Muhammad Daniyal',
+        phone: '03283121702',
+        customerEmail: 'malikdanialzafar@gmail.com',
+        spelledEmailLetters: 'm a l i k d a n i y a l z a f a r at gmail dot com',
+        reason: 'General Medical Consultation',
+        callerConfirmedDetails: true,
+      },
+      {} as never,
+    )) as { success: boolean; bookingCode?: string };
+
+    expect(finalized.success).toBe(true);
+    expect(finalized.bookingCode).toBe('BK001');
+
+    const [storedAfterBook] = await appointmentRepository.listAppointments(northstarContext);
+    expect(storedAfterBook?.customerEmail).toBe('malikdaniyalzafar@gmail.com');
+
+    // 2) Batched update: draft blocks until caller confirms all edits once
+    const updateTool = createUpdateAppointmentTool(liveCtx, booking);
+    const updateDraft = (await updateTool.execute(
+      {
+        bookingId: 'BK001',
+        customerName: 'Muhammad Daniyal Zafar',
+        phone: '03001234567',
+        customerEmail: 'zafardanial@gmail.com', // simulated LLM autocorrect drop
+        spelledEmailLetters: 'z a f a r d a n i y a l at gmail dot com',
+        callerConfirmedDetails: false,
+      },
+      {} as never,
+    )) as {
+      success: boolean;
+      error?: string;
+      verifiedEmail?: string | null;
+      spelledEmailForReadback?: string | null;
+    };
+
+    expect(updateDraft.success).toBe(false);
+    expect(updateDraft.error).toBe('CONFIRMATION_REQUIRED');
+    expect(updateDraft.verifiedEmail).toBe('zafardaniyal@gmail.com');
+    expect(updateDraft.spelledEmailForReadback).toContain('D - A - N - I - Y - A - L');
+
+    // DB must remain untouched before final caller confirmation
+    const [untouched] = await appointmentRepository.listAppointments(northstarContext);
+    expect(untouched?.customerName).toBe('Muhammad Daniyal');
+    expect(untouched?.customerEmail).toBe('malikdaniyalzafar@gmail.com');
+
+    // Caller confirms ONCE on next turn -> all batched edits saved together
+    liveCtx.userTurnCount = 6;
+    const updateConfirmed = (await updateTool.execute(
+      {
+        bookingId: 'BK001',
+        customerName: 'Muhammad Daniyal Zafar',
+        phone: '03001234567',
+        customerEmail: 'zafardanial@gmail.com',
+        spelledEmailLetters: 'z a f a r d a n i y a l at gmail dot com',
+        callerConfirmedDetails: true,
+      },
+      {} as never,
+    )) as { success: boolean; customerName?: string; customerEmail?: string | null };
+
+    expect(updateConfirmed.success).toBe(true);
+    expect(updateConfirmed.customerName).toBe('Muhammad Daniyal Zafar');
+    expect(updateConfirmed.customerEmail).toBe('zafardaniyal@gmail.com');
   });
 });

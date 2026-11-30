@@ -1,5 +1,6 @@
 import { tool } from '@livekit/agents';
 import { z } from 'zod';
+import { resolveVerifiedEmail } from '../lib/email-spelling.ts';
 import { logger } from '../lib/logger.ts';
 import type { BusinessContext } from '../models/business.ts';
 import type { BookingService } from '../services/booking-service.ts';
@@ -31,6 +32,12 @@ export const updateAppointmentParameters = z.object({
     .string()
     .optional()
     .describe('Corrected or newly provided caller email address for confirmation email.'),
+  spelledEmailLetters: z
+    .string()
+    .optional()
+    .describe(
+      'Exact letter-by-letter spelling of the updated email handle or full email as spoken by the caller (e.g. "j o h n dot d o e at gmail dot com"), with NO autocorrection.',
+    ),
   address: z
     .string()
     .optional()
@@ -40,19 +47,32 @@ export const updateAppointmentParameters = z.object({
     .min(1)
     .optional()
     .describe('Corrected service reason or note.'),
+  callerConfirmedDetails: z
+    .boolean()
+    .describe(
+      'Set false first to prepare a draft readback once ALL requested edits are collected. Set true ONLY AFTER reading back all updated details once and receiving explicit caller confirmation.',
+    ),
 });
 
 export function createUpdateAppointmentTool(
   context: BusinessContext,
   bookingService: BookingService,
 ) {
+  let pendingDraft: {
+    fingerprint: string;
+    userTurnCountAtDraft: number;
+  } | null = null;
+
   return tool({
     name: 'updateAppointment',
 
     description: `
       Update details (customerName, phone, customerEmail, address, or reason) of an already-booked appointment
       using its Booking ID (e.g. BK001) or UUID, even in a new/follow-up call (pass verificationHint with caller name or phone).
-      Updates PostgreSQL, Google Calendar, and resends Gmail & WhatsApp confirmation.
+      BATCH ALL EDITS: Collect every field the caller wants to change first, then call once with callerConfirmedDetails: false
+      (passing spelledEmailLetters verbatim whenever email is updated, with NO autocorrection) to get the exact readback.
+      Read back the full updated details ONCE and wait for explicit caller confirmation before calling again with callerConfirmedDetails: true.
+      Updates PostgreSQL, Google Calendar, and sends ONE updated Gmail & WhatsApp confirmation only when finalized.
       Never tell the caller an appointment was updated unless this tool returns success: true.
     `,
 
@@ -64,10 +84,75 @@ export function createUpdateAppointmentTool(
       customerName,
       phone,
       customerEmail,
+      spelledEmailLetters,
       address,
       reason,
+      callerConfirmedDetails,
     }) => {
       const startedAt = performance.now();
+      const resolvedEmail = resolveVerifiedEmail(customerEmail, spelledEmailLetters);
+      const effectiveEmail = resolvedEmail.email;
+      const spelledEmailForReadback = resolvedEmail.spelledForVoice;
+
+      if (resolvedEmail.spelledMismatch) {
+        logger.info('appointment.update.email_spell_gate_corrected', {
+          businessId: context.businessId,
+          bookingId,
+          rawEmail: customerEmail ?? null,
+          verifiedEmail: effectiveEmail ?? null,
+        });
+      }
+
+      const fingerprint = JSON.stringify({
+        bookingId: bookingId.trim().toLowerCase(),
+        customerName: customerName?.trim() ?? '',
+        phone: phone?.trim() ?? '',
+        email: effectiveEmail ?? '',
+        address: address?.trim() ?? '',
+        reason: reason?.trim() ?? '',
+      });
+
+      const isLiveVoiceSession = typeof context.userTurnCount === 'number';
+      const draftMatchesAndCallerReplied =
+        pendingDraft !== null &&
+        pendingDraft.fingerprint === fingerprint &&
+        (!isLiveVoiceSession || (context.userTurnCount ?? 0) > pendingDraft.userTurnCountAtDraft);
+
+      if (!callerConfirmedDetails || (isLiveVoiceSession && !draftMatchesAndCallerReplied)) {
+        if (isLiveVoiceSession) {
+          pendingDraft = {
+            fingerprint,
+            userTurnCountAtDraft: context.userTurnCount ?? 0,
+          };
+        }
+        logger.warn('appointment.update.blocked_unconfirmed', {
+          businessId: context.businessId,
+          bookingId,
+          callerConfirmedDetails,
+          userTurnCount: context.userTurnCount ?? null,
+          spelledEmailForReadback,
+        });
+
+        const summaryParts: string[] = [];
+        if (customerName) summaryParts.push(`Name: ${customerName}`);
+        if (phone) summaryParts.push(`Phone: ${phone}`);
+        if (spelledEmailForReadback) summaryParts.push(`Email spelled as "${spelledEmailForReadback}"`);
+        if (address) summaryParts.push(`Address: ${address}`);
+        if (reason) summaryParts.push(`Reason: ${reason}`);
+        const summaryText =
+          summaryParts.length > 0 ? summaryParts.join(', ') : 'the requested changes';
+
+        return {
+          success: false,
+          error: 'CONFIRMATION_REQUIRED',
+          spelledEmailForReadback,
+          verifiedEmail: effectiveEmail ?? null,
+          message: `NOT UPDATED YET. Warmly read back these updated details ONCE — ${summaryText} — and ask naturally: "Would you like to change anything else, or does everything sound right to save and send your updated confirmation?" STOP and wait for explicit caller confirmation before calling updateAppointment with callerConfirmedDetails: true.`,
+        };
+      }
+
+      pendingDraft = null;
+
       logger.info('appointment.update.started', {
         businessId: context.businessId,
         bookingId,
@@ -79,7 +164,7 @@ export function createUpdateAppointmentTool(
           ...(verificationHint !== undefined ? { verificationHint } : {}),
           ...(customerName !== undefined ? { customerName } : {}),
           ...(phone !== undefined ? { phone } : {}),
-          ...(customerEmail !== undefined ? { customerEmail } : {}),
+          ...(effectiveEmail !== undefined ? { customerEmail: effectiveEmail } : {}),
           ...(address !== undefined ? { address } : {}),
           ...(reason !== undefined ? { reason } : {}),
           asyncCalendarSync: true,
