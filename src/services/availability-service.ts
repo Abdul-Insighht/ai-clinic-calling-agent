@@ -207,7 +207,14 @@ export class AvailabilityService {
       calendarId && this.calendarAdapter.isConfigured(calendarId),
     );
 
-    const [dbBusy, externalBusy] = await Promise.all([
+    const canReconcileCalendarDeletes = Boolean(
+      shouldCheckExternalCalendar &&
+        calendarId &&
+        this.appointmentRepository.listAppointments &&
+        this.appointmentRepository.cancelAppointment,
+    );
+
+    const [dbBusy, externalBusy, syncedAppointments] = await Promise.all([
       this.appointmentRepository.listBusyIntervals(context, fromIso, toIso),
       shouldCheckExternalCalendar && calendarId
         ? this.calendarAdapter
@@ -225,9 +232,64 @@ export class AvailabilityService {
               throw new Error('Unable to verify live Google Calendar availability right now.');
             })
         : Promise.resolve([] as BusyInterval[]),
+      canReconcileCalendarDeletes
+        ? this.appointmentRepository.listAppointments!(context, 100).catch(() => [])
+        : Promise.resolve([]),
     ]);
 
-    const allBusy = [...dbBusy, ...externalBusy];
+    // Live Calendar -> DB reconciliation: if a confirmed, calendar-synced appointment
+    // (> 90s old so async sync is never raced) is no longer busy in Google Calendar,
+    // mark it cancelled in DB and immediately free its slot.
+    let effectiveDbBusy = dbBusy;
+    if (canReconcileCalendarDeletes && syncedAppointments.length > 0) {
+      const rangeFromMs = Date.parse(fromIso);
+      const rangeToMs = Date.parse(toIso);
+      const nowMs = now.toMillis();
+      const staleDeleted = syncedAppointments.filter((appt) => {
+        if (appt.status !== 'confirmed' || !appt.googleEventId?.trim()) return false;
+        const startMs = Date.parse(appt.startsAt);
+        const endMs = Date.parse(appt.endsAt);
+        if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return false;
+        if (endMs <= rangeFromMs || startMs >= rangeToMs) return false;
+        const createdMs = Date.parse(appt.createdAt);
+        if (Number.isFinite(createdMs) && nowMs - createdMs < 90_000) return false;
+        const apptStart = DateTime.fromISO(appt.startsAt, { zone: 'utc' });
+        const apptEnd = DateTime.fromISO(appt.endsAt, { zone: 'utc' });
+        return !conflictsWithBusy(apptStart, apptEnd, externalBusy);
+      });
+
+      if (staleDeleted.length > 0) {
+        const reconciledKeys = new Set<string>();
+        await Promise.all(
+          staleDeleted.map(async (appt) => {
+            try {
+              await this.appointmentRepository.cancelAppointment!(context, appt.id);
+              reconciledKeys.add(`${Date.parse(appt.startsAt)}:${Date.parse(appt.endsAt)}`);
+              logger.info('availability.calendar_manual_delete_reconciled', {
+                businessId: context.businessId,
+                appointmentId: appt.id,
+                bookingCode: appt.bookingCode ?? null,
+                googleEventId: appt.googleEventId,
+                startsAt: appt.startsAt,
+              });
+            } catch (err) {
+              logger.warn('availability.calendar_manual_delete_reconcile_failed', {
+                businessId: context.businessId,
+                appointmentId: appt.id,
+                error: err,
+              });
+            }
+          }),
+        );
+        if (reconciledKeys.size > 0) {
+          effectiveDbBusy = dbBusy.filter(
+            (b) => !reconciledKeys.has(`${Date.parse(b.startsAt)}:${Date.parse(b.endsAt)}`),
+          );
+        }
+      }
+    }
+
+    const allBusy = [...effectiveDbBusy, ...externalBusy];
     const candidates: Array<{ start: DateTime; end: DateTime }> = [];
 
     for (let offset = 0; offset <= daysAhead; offset += 1) {
