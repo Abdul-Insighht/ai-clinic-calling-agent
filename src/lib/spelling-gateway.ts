@@ -146,10 +146,63 @@ function parseSpelledTextChunk(chunk: string): string {
   return words.join(' ').trim();
 }
 
+function alignSpelledWordsToFallback(
+  joinedLetters: string,
+  fallbackWords: string[],
+): string | null {
+  const n = joinedLetters.length;
+  const k = fallbackWords.length;
+  if (k < 2 || n < k) return null;
+
+  const fallbackTotalLen = fallbackWords.reduce((sum, w) => sum + w.length, 0);
+  // Only attempt full-name alignment when joined length is reasonably close to total fallback length
+  if (Math.abs(n - fallbackTotalLen) > Math.max(4, Math.floor(fallbackTotalLen * 0.35))) {
+    return null;
+  }
+
+  // dp[i][j] = min total Levenshtein distance partitioning joinedLetters[0..j) into i words
+  const INF = 1e9;
+  const dp: number[][] = Array.from({ length: k + 1 }, () => new Array<number>(n + 1).fill(INF));
+  const splitAt: number[][] = Array.from({ length: k + 1 }, () => new Array<number>(n + 1).fill(-1));
+  dp[0]![0] = 0;
+
+  for (let i = 1; i <= k; i += 1) {
+    const targetWord = fallbackWords[i - 1]!;
+    for (let j = i; j <= n - (k - i); j += 1) {
+      for (let prev = i - 1; prev < j; prev += 1) {
+        const base = dp[i - 1]![prev]!;
+        if (base >= INF) continue;
+        const slice = joinedLetters.slice(prev, j);
+        const cost = base + levenshteinDistance(slice, targetWord);
+        if (cost < dp[i]![j]!) {
+          dp[i]![j] = cost;
+          splitAt[i]![j] = prev;
+        }
+      }
+    }
+  }
+
+  const totalCost = dp[k]![n]!;
+  const maxAllowedCost = Math.max(3, Math.floor(n * 0.35));
+  if (totalCost > maxAllowedCost) return null;
+
+  const result: string[] = [];
+  let end = n;
+  for (let i = k; i >= 1; i -= 1) {
+    const start = splitAt[i]![end]!;
+    if (start < 0) return null;
+    result.unshift(titleCaseWord(joinedLetters.slice(start, end).toLowerCase()));
+    end = start;
+  }
+
+  return result.join(' ');
+}
+
 /**
  * Deterministically reconstructs any spelled name or text phrase from letter-by-letter input.
- * Supports "M-U-H-A-M-M-A-D D-A-N-I-Y-A-L", "m u h a m m a d space d a n i y a l",
- * "m u h a m m a d, d a n i y a l", and partial spelling ("D-A-N-I-Y-A-L" merged into "Muhammad Danial").
+ * Supports "M-U-H-A-M-M-A-D, D-A-N-I-Y-A-L", "m u h a m m a d space d a n i y a l",
+ * joined full-name spelling ("m u h a m m a d a b d u l r e h m a n" aligned to "Muhammad Abdul Rahman"),
+ * and partial spelling ("D-A-N-I-Y-A-L" merged into "Muhammad Danial").
  */
 export function parseSpelledText(spelled?: string, fallbackText?: string): string | null {
   if (!spelled) return null;
@@ -166,13 +219,19 @@ export function parseSpelledText(spelled?: string, fallbackText?: string): strin
   const reconstructed = chunks.join(' ').trim();
   if (!reconstructed) return null;
 
-  // If caller only spelled a single word (e.g. last name or first name) while fallbackText
-  // has multiple words, replace the closest matching word instead of dropping the other words.
   if (fallbackText) {
     const fallbackWords = fallbackText.trim().split(/\s+/).filter(Boolean);
     const spelledWords = reconstructed.split(/\s+/).filter(Boolean);
     if (spelledWords.length === 1 && fallbackWords.length >= 2) {
       const target = spelledWords[0]!;
+
+      // Case A: Caller spelled the entire multi-word name without explicit space/comma markers
+      const aligned = alignSpelledWordsToFallback(target, fallbackWords);
+      if (aligned) {
+        return aligned;
+      }
+
+      // Case B: Caller only spelled a single word (e.g. first or last name) — replace only that word
       let bestIdx = -1;
       let bestDist = Infinity;
       for (let i = 0; i < fallbackWords.length; i += 1) {

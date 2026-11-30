@@ -187,8 +187,8 @@ export function createUpdateAppointmentTool(
         if (finalVerified.customerName) {
           summaryParts.push(
             gateway.readback.spelledNameForReadback
-              ? `Name: ${finalVerified.customerName} (spelled "${gateway.readback.spelledNameForReadback}")`
-              : `Name: ${finalVerified.customerName}`,
+              ? `Name: "${finalVerified.customerName}" (first pronounce the full name clearly, then spell it: "${gateway.readback.spelledNameForReadback}")`
+              : `Name: "${finalVerified.customerName}"`,
           );
         }
         if (finalVerified.phone) summaryParts.push(`Phone: ${finalVerified.phone}`);

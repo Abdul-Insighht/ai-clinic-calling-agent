@@ -547,6 +547,11 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     expect(parseSpelledText('M-U-H-A-M-M-A-D D-A-N-I-Y-A-L')).toBe('Muhammad Daniyal');
     expect(parseSpelledText('m u h a m m a d space d a n i y a l')).toBe('Muhammad Daniyal');
     expect(parseSpelledText('D-A-N-I-Y-A-L', 'Muhammad Danial')).toBe('Muhammad Daniyal');
+    // Multi-word name spelled without spaces/commas preserves original word boundaries
+    expect(
+      parseSpelledText('m u h a m m a d a b d u l r e h m a n', 'Muhammad Abdul Rahman'),
+    ).toBe('Muhammad Abdul Rehman');
+    expect(parseSpelledText('j o h n s m i t h', 'John Smyth')).toBe('John Smith');
     expect(parseSpelledPhone('plus nine two three two eight three one two one seven zero two')).toBe(
       '+923283121702',
     );
@@ -610,9 +615,23 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     });
     const chosen = slots.availableSlots[0]!;
 
-    // 1) Initial booking: silent draft check (callerConfirmedDetails: false) with unified spelling gateway
+    // 0) Live voice session blocks booking if email was neither provided nor explicitly declined
     const liveCtx = { ...northstarContext, callId: 'spell-gate-call', userTurnCount: 4 };
     const bookTool = createBookAppointmentTool(liveCtx, booking);
+    const missingEmail = (await bookTool.execute(
+      {
+        slotId: chosen.slotId,
+        customerName: 'Muhammad Danial',
+        phone: '03283121702',
+        reason: 'General Medical Consultation',
+        callerConfirmedDetails: false,
+      },
+      {} as never,
+    )) as { success: boolean; error?: string };
+    expect(missingEmail.success).toBe(false);
+    expect(missingEmail.error).toBe('EMAIL_REQUIRED');
+
+    // 1) Initial booking: silent draft check (callerConfirmedDetails: false) with unified spelling gateway
     const draft = (await bookTool.execute(
       {
         slotId: chosen.slotId,

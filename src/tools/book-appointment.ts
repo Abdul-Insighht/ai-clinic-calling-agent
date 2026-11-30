@@ -29,7 +29,7 @@ export const bookAppointmentParameters = z.object({
     .string()
     .optional()
     .describe(
-      'Exact letter-by-letter spelling of the caller name if spelled by the caller (e.g. "J-O-H-N D-O-E"), with NO autocorrection.',
+      'Exact letter-by-letter spelling of the caller name if spelled by the caller, with words separated by commas (e.g. "J-O-H-N, D-O-E"), with NO autocorrection.',
     ),
   phone: z
     .string()
@@ -42,7 +42,13 @@ export const bookAppointmentParameters = z.object({
   customerEmail: z
     .string()
     .optional()
-    .describe('Optional caller email address to send the booking confirmation email.'),
+    .describe('Caller email address to send the booking confirmation email.'),
+  callerDeclinedEmail: z
+    .boolean()
+    .optional()
+    .describe(
+      'Set true ONLY if you already asked for their email address and the caller explicitly declined or said they do not have one.',
+    ),
   spelledEmailLetters: z
     .string()
     .optional()
@@ -97,6 +103,7 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
       phone,
       spelledPhoneDigits,
       customerEmail,
+      callerDeclinedEmail,
       spelledEmailLetters,
       address,
       spelledAddressLetters,
@@ -125,6 +132,23 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
 
       let finalVerified: VerifiedCallerDetails = gateway.verified;
       const isLiveVoiceSession = typeof context.userTurnCount === 'number';
+
+      // Code-level Email Guard (Live Voice Sessions):
+      // Prevent the agent (in English or Urdu) from skipping Turn C (email collection)
+      // unless the caller explicitly declined to provide an email.
+      if (isLiveVoiceSession && !finalVerified.customerEmail && !callerDeclinedEmail) {
+        logger.warn('appointment.booking.blocked_missing_email', {
+          businessId: context.businessId,
+          slotId,
+          userTurnCount: context.userTurnCount ?? null,
+        });
+        return {
+          success: false,
+          error: 'EMAIL_REQUIRED',
+          message:
+            'NOT BOOKED YET. You have not collected the caller email yet. Ask ONLY for their email address for booking confirmation right now (in the caller language). Only call bookAppointment with callerDeclinedEmail: true if they explicitly say they do not have one.',
+        };
+      }
 
       // Confirmed Draft Lock: if the caller just confirmed our draft in a new turn and the LLM
       // dropped a spelled* parameter and drifted slightly (<= 2 chars), lock to the exact confirmed draft values.
@@ -171,8 +195,8 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
         });
 
         const nameDisplay = gateway.readback.spelledNameForReadback
-          ? `${finalVerified.customerName ?? customerName} (spelled "${gateway.readback.spelledNameForReadback}")`
-          : (finalVerified.customerName ?? customerName);
+          ? `"${finalVerified.customerName ?? customerName}" (first pronounce the complete name clearly, then spell it word-by-word: "${gateway.readback.spelledNameForReadback}")`
+          : `"${finalVerified.customerName ?? customerName}"`;
         const phoneDisplay = finalVerified.phone ?? phone;
         const spelledEmailForReadback = gateway.readback.spelledEmailForReadback;
 
