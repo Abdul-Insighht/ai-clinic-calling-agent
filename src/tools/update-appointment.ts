@@ -1,6 +1,10 @@
 import { tool } from '@livekit/agents';
 import { z } from 'zod';
-import { resolveVerifiedEmail } from '../lib/email-spelling.ts';
+import {
+  isMinorSpellingDrift,
+  verifyCallerDetailsGateway,
+  type VerifiedCallerDetails,
+} from '../lib/spelling-gateway.ts';
 import { logger } from '../lib/logger.ts';
 import type { BusinessContext } from '../models/business.ts';
 import type { BookingService } from '../services/booking-service.ts';
@@ -23,11 +27,21 @@ export const updateAppointmentParameters = z.object({
     .min(1)
     .optional()
     .describe('Corrected caller name (for example, after confirming spelling).'),
+  spelledNameLetters: z
+    .string()
+    .optional()
+    .describe(
+      'Exact letter-by-letter spelling of the caller name if spelled by the caller (e.g. "J-O-H-N D-O-E"), with NO autocorrection.',
+    ),
   phone: z
     .string()
     .min(7)
     .optional()
     .describe('Corrected caller phone number.'),
+  spelledPhoneDigits: z
+    .string()
+    .optional()
+    .describe('Exact spoken digits of the updated phone number if dictated digit-by-digit.'),
   customerEmail: z
     .string()
     .optional()
@@ -42,6 +56,10 @@ export const updateAppointmentParameters = z.object({
     .string()
     .optional()
     .describe('Corrected service street address or city.'),
+  spelledAddressLetters: z
+    .string()
+    .optional()
+    .describe('Exact letter-by-letter spelling of any address or location spelled by the caller.'),
   reason: z
     .string()
     .min(1)
@@ -59,7 +77,9 @@ export function createUpdateAppointmentTool(
   bookingService: BookingService,
 ) {
   let pendingDraft: {
-    fingerprint: string;
+    bookingId: string;
+    reason: string | undefined;
+    verified: VerifiedCallerDetails;
     userTurnCountAtDraft: number;
   } | null = null;
 
@@ -69,9 +89,10 @@ export function createUpdateAppointmentTool(
     description: `
       Update details (customerName, phone, customerEmail, address, or reason) of an already-booked appointment
       using its Booking ID (e.g. BK001) or UUID, even in a new/follow-up call (pass verificationHint with caller name or phone).
-      BATCH ALL EDITS: Collect every field the caller wants to change first, then call once with callerConfirmedDetails: false
-      (passing spelledEmailLetters verbatim whenever email is updated, with NO autocorrection) to get the exact readback.
-      Read back the full updated details ONCE and wait for explicit caller confirmation before calling again with callerConfirmedDetails: true.
+      UNIFIED SPELLING GATEWAY & BATCHED UPDATES: Collect every field the caller wants to change first, then call once
+      with callerConfirmedDetails: false (passing spelledNameLetters, spelledPhoneDigits, spelledEmailLetters, or spelledAddressLetters
+      verbatim for ANY detail the caller spelled out, with NO autocorrection).
+      Read back the returned verified details ONCE and wait for explicit caller confirmation before calling again with callerConfirmedDetails: true.
       Updates PostgreSQL, Google Calendar, and sends ONE updated Gmail & WhatsApp confirmation only when finalized.
       Never tell the caller an appointment was updated unless this tool returns success: true.
     `,
@@ -82,46 +103,74 @@ export function createUpdateAppointmentTool(
       bookingId,
       verificationHint,
       customerName,
+      spelledNameLetters,
       phone,
+      spelledPhoneDigits,
       customerEmail,
       spelledEmailLetters,
       address,
+      spelledAddressLetters,
       reason,
       callerConfirmedDetails,
     }) => {
       const startedAt = performance.now();
-      const resolvedEmail = resolveVerifiedEmail(customerEmail, spelledEmailLetters);
-      const effectiveEmail = resolvedEmail.email;
-      const spelledEmailForReadback = resolvedEmail.spelledForVoice;
+      const gateway = verifyCallerDetailsGateway({
+        customerName,
+        spelledNameLetters,
+        phone,
+        spelledPhoneDigits,
+        customerEmail,
+        spelledEmailLetters,
+        address,
+        spelledAddressLetters,
+      });
 
-      if (resolvedEmail.spelledMismatch) {
-        logger.info('appointment.update.email_spell_gate_corrected', {
+      if (gateway.corrections.length > 0) {
+        logger.info('appointment.update.spelling_gateway_corrected', {
           businessId: context.businessId,
           bookingId,
-          rawEmail: customerEmail ?? null,
-          verifiedEmail: effectiveEmail ?? null,
+          corrections: gateway.corrections,
         });
       }
 
-      const fingerprint = JSON.stringify({
-        bookingId: bookingId.trim().toLowerCase(),
-        customerName: customerName?.trim() ?? '',
-        phone: phone?.trim() ?? '',
-        email: effectiveEmail ?? '',
-        address: address?.trim() ?? '',
-        reason: reason?.trim() ?? '',
-      });
-
+      let finalVerified: VerifiedCallerDetails = gateway.verified;
+      const normalizedBookingId = bookingId.trim().toLowerCase();
       const isLiveVoiceSession = typeof context.userTurnCount === 'number';
-      const draftMatchesAndCallerReplied =
+
+      // Confirmed Draft Lock: if the caller just confirmed our draft in a new turn and the LLM
+      // dropped a spelled* parameter and drifted slightly (<= 2 chars), lock to the exact confirmed draft values.
+      let draftMatchesAndCallerReplied = false;
+      if (
         pendingDraft !== null &&
-        pendingDraft.fingerprint === fingerprint &&
-        (!isLiveVoiceSession || (context.userTurnCount ?? 0) > pendingDraft.userTurnCountAtDraft);
+        pendingDraft.bookingId === normalizedBookingId &&
+        (pendingDraft.reason ?? '') === (reason?.trim() ?? '') &&
+        (!isLiveVoiceSession || (context.userTurnCount ?? 0) > pendingDraft.userTurnCountAtDraft)
+      ) {
+        const draft = pendingDraft.verified;
+        const nameOk =
+          (draft.customerName ?? '') === (finalVerified.customerName ?? '') ||
+          (!spelledNameLetters && isMinorSpellingDrift(draft.customerName, finalVerified.customerName));
+        const phoneOk = (draft.phone ?? '') === (finalVerified.phone ?? '');
+        const emailOk =
+          (draft.customerEmail ?? '') === (finalVerified.customerEmail ?? '') ||
+          (!spelledEmailLetters &&
+            isMinorSpellingDrift(draft.customerEmail, finalVerified.customerEmail));
+        const addressOk =
+          (draft.address ?? '') === (finalVerified.address ?? '') ||
+          (!spelledAddressLetters && isMinorSpellingDrift(draft.address, finalVerified.address));
+
+        if (nameOk && phoneOk && emailOk && addressOk) {
+          draftMatchesAndCallerReplied = true;
+          finalVerified = draft;
+        }
+      }
 
       if (!callerConfirmedDetails || (isLiveVoiceSession && !draftMatchesAndCallerReplied)) {
         if (isLiveVoiceSession) {
           pendingDraft = {
-            fingerprint,
+            bookingId: normalizedBookingId,
+            reason: reason?.trim() || undefined,
+            verified: finalVerified,
             userTurnCountAtDraft: context.userTurnCount ?? 0,
           };
         }
@@ -130,14 +179,23 @@ export function createUpdateAppointmentTool(
           bookingId,
           callerConfirmedDetails,
           userTurnCount: context.userTurnCount ?? null,
-          spelledEmailForReadback,
+          spelledNameForReadback: gateway.readback.spelledNameForReadback,
+          spelledEmailForReadback: gateway.readback.spelledEmailForReadback,
         });
 
         const summaryParts: string[] = [];
-        if (customerName) summaryParts.push(`Name: ${customerName}`);
-        if (phone) summaryParts.push(`Phone: ${phone}`);
-        if (spelledEmailForReadback) summaryParts.push(`Email spelled as "${spelledEmailForReadback}"`);
-        if (address) summaryParts.push(`Address: ${address}`);
+        if (finalVerified.customerName) {
+          summaryParts.push(
+            gateway.readback.spelledNameForReadback
+              ? `Name: ${finalVerified.customerName} (spelled "${gateway.readback.spelledNameForReadback}")`
+              : `Name: ${finalVerified.customerName}`,
+          );
+        }
+        if (finalVerified.phone) summaryParts.push(`Phone: ${finalVerified.phone}`);
+        if (gateway.readback.spelledEmailForReadback) {
+          summaryParts.push(`Email spelled as "${gateway.readback.spelledEmailForReadback}"`);
+        }
+        if (finalVerified.address) summaryParts.push(`Address: ${finalVerified.address}`);
         if (reason) summaryParts.push(`Reason: ${reason}`);
         const summaryText =
           summaryParts.length > 0 ? summaryParts.join(', ') : 'the requested changes';
@@ -145,9 +203,11 @@ export function createUpdateAppointmentTool(
         return {
           success: false,
           error: 'CONFIRMATION_REQUIRED',
-          spelledEmailForReadback,
-          verifiedEmail: effectiveEmail ?? null,
-          message: `NOT UPDATED YET. Warmly read back these updated details ONCE — ${summaryText} — and ask naturally: "Would you like to change anything else, or does everything sound right to save and send your updated confirmation?" STOP and wait for explicit caller confirmation before calling updateAppointment with callerConfirmedDetails: true.`,
+          verifiedDetails: finalVerified,
+          verifiedEmail: finalVerified.customerEmail ?? null,
+          spelledNameForReadback: gateway.readback.spelledNameForReadback,
+          spelledEmailForReadback: gateway.readback.spelledEmailForReadback,
+          message: `NOT UPDATED YET. Warmly read back these exact verified details ONCE — ${summaryText} — and ask naturally: "Would you like to change anything else, or does everything sound right to save and send your updated confirmation?" STOP and wait for explicit caller confirmation before calling updateAppointment with callerConfirmedDetails: true.`,
         };
       }
 
@@ -162,10 +222,14 @@ export function createUpdateAppointmentTool(
         const result = await bookingService.updateAppointment(context, {
           bookingId,
           ...(verificationHint !== undefined ? { verificationHint } : {}),
-          ...(customerName !== undefined ? { customerName } : {}),
-          ...(phone !== undefined ? { phone } : {}),
-          ...(effectiveEmail !== undefined ? { customerEmail: effectiveEmail } : {}),
-          ...(address !== undefined ? { address } : {}),
+          ...(finalVerified.customerName !== undefined
+            ? { customerName: finalVerified.customerName }
+            : {}),
+          ...(finalVerified.phone !== undefined ? { phone: finalVerified.phone } : {}),
+          ...(finalVerified.customerEmail !== undefined
+            ? { customerEmail: finalVerified.customerEmail }
+            : {}),
+          ...(finalVerified.address !== undefined ? { address: finalVerified.address } : {}),
           ...(reason !== undefined ? { reason } : {}),
           asyncCalendarSync: true,
         });

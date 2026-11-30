@@ -3,7 +3,11 @@ import { DateTime } from 'luxon';
 import { z } from 'zod';
 import { getAppConfig } from '../config/index.ts';
 import { NORTHSTAR_BUSINESS_ID } from '../db/seed.ts';
-import { resolveVerifiedEmail } from '../lib/email-spelling.ts';
+import {
+  isMinorSpellingDrift,
+  verifyCallerDetailsGateway,
+  type VerifiedCallerDetails,
+} from '../lib/spelling-gateway.ts';
 import { logger } from '../lib/logger.ts';
 import type { BusinessContext } from '../models/business.ts';
 import {
@@ -21,10 +25,20 @@ export const bookAppointmentParameters = z.object({
     .min(1)
     .describe('The exact opaque slotId returned by the most recent availability tool result.'),
   customerName: z.string().min(1).describe('The caller name exactly as confirmed by the caller.'),
+  spelledNameLetters: z
+    .string()
+    .optional()
+    .describe(
+      'Exact letter-by-letter spelling of the caller name if spelled by the caller (e.g. "J-O-H-N D-O-E"), with NO autocorrection.',
+    ),
   phone: z
     .string()
     .min(7)
     .describe('The caller phone number exactly as confirmed by the caller.'),
+  spelledPhoneDigits: z
+    .string()
+    .optional()
+    .describe('Exact spoken digits of the caller phone number if dictated digit-by-digit.'),
   customerEmail: z
     .string()
     .optional()
@@ -39,6 +53,10 @@ export const bookAppointmentParameters = z.object({
     .string()
     .optional()
     .describe('The service street address or city confirmed by the caller.'),
+  spelledAddressLetters: z
+    .string()
+    .optional()
+    .describe('Exact letter-by-letter spelling of any address or location spelled by the caller.'),
   reason: z
     .string()
     .min(1)
@@ -46,14 +64,14 @@ export const bookAppointmentParameters = z.object({
   callerConfirmedDetails: z
     .boolean()
     .describe(
-      'Set false FIRST as soon as you collect all details (before reading back) to get the verified spelledEmailForReadback. Set true ONLY AFTER reading back those details ONCE and receiving explicit caller confirmation.',
+      'Set false FIRST as soon as you collect all details (before reading back) to get the verified readback. Set true ONLY AFTER reading back those exact details ONCE and receiving explicit caller confirmation.',
     ),
 });
 
 export function createBookAppointmentTool(context: BusinessContext, bookingService: BookingService) {
   let pendingDraft: {
     slotId: string;
-    normalizedEmail: string;
+    verified: VerifiedCallerDetails;
     userTurnCountAtDraft: number;
   } | null = null;
 
@@ -62,9 +80,10 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
 
     description: `
       Book one verified appointment using the exact slotId from the latest getAvailableAppointments result.
-      SINGLE-CONFIRMATION FLOW:
-      1) As soon as you have name, phone, and email (if provided), IMMEDIATELY call bookAppointment with callerConfirmedDetails: false (and pass spelledEmailLetters verbatim as spelled by the caller, with NO autocorrection) BEFORE reading back details.
-      2) When CONFIRMATION_REQUIRED returns, warmly read back the summary and spelledEmailForReadback ONCE and ask: "Does everything sound right?"
+      UNIFIED SPELLING GATEWAY & SINGLE-CONFIRMATION FLOW:
+      1) As soon as you have name, phone, and email (if provided), IMMEDIATELY call bookAppointment with callerConfirmedDetails: false
+         (passing spelledNameLetters, spelledPhoneDigits, spelledEmailLetters, or spelledAddressLetters verbatim for ANY detail the caller spelled, with NO autocorrection) BEFORE reading back.
+      2) When CONFIRMATION_REQUIRED returns, warmly read back the exact verified summary and spelled readbacks ONCE and ask: "Does everything sound right?"
       3) After the caller explicitly says yes, call bookAppointment with callerConfirmedDetails: true to finalize.
       Never ask for confirmation twice, and never claim the appointment is booked unless this tool returns success: true.
     `,
@@ -74,45 +93,71 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
     execute: async ({
       slotId,
       customerName,
+      spelledNameLetters,
       phone,
+      spelledPhoneDigits,
       customerEmail,
       spelledEmailLetters,
       address,
+      spelledAddressLetters,
       reason,
       callerConfirmedDetails,
     }) => {
       const startedAt = performance.now();
-      const resolvedEmail = resolveVerifiedEmail(customerEmail, spelledEmailLetters);
-      const effectiveEmail = resolvedEmail.email;
-      const normalizedEmail = effectiveEmail ?? '';
-      const spelledEmailForReadback = resolvedEmail.spelledForVoice;
+      const gateway = verifyCallerDetailsGateway({
+        customerName,
+        spelledNameLetters,
+        phone,
+        spelledPhoneDigits,
+        customerEmail,
+        spelledEmailLetters,
+        address,
+        spelledAddressLetters,
+      });
 
-      if (resolvedEmail.spelledMismatch) {
-        logger.info('appointment.booking.email_spell_gate_corrected', {
+      if (gateway.corrections.length > 0) {
+        logger.info('appointment.booking.spelling_gateway_corrected', {
           businessId: context.businessId,
           slotId,
-          rawEmail: customerEmail ?? null,
-          verifiedEmail: effectiveEmail ?? null,
+          corrections: gateway.corrections,
         });
       }
 
-      // Phase-1 / Turn-Verified Confirmation Guard:
-      // In live voice sessions (context.userTurnCount !== undefined), it is code-enforced that:
-      // 1) A draft readback MUST happen first, returning the exact spelledEmailForReadback of the verified string.
-      // 2) The caller MUST speak a subsequent confirmation turn (userTurnCount > userTurnCountAtDraft)
-      //    for this exact slotId + normalizedEmail before any DB write, Email, or WhatsApp is allowed!
+      let finalVerified: VerifiedCallerDetails = gateway.verified;
       const isLiveVoiceSession = typeof context.userTurnCount === 'number';
-      const draftMatchesAndCallerReplied =
+
+      // Confirmed Draft Lock: if the caller just confirmed our draft in a new turn and the LLM
+      // dropped a spelled* parameter and drifted slightly (<= 2 chars), lock to the exact confirmed draft values.
+      let draftMatchesAndCallerReplied = false;
+      if (
         pendingDraft !== null &&
         pendingDraft.slotId === slotId &&
-        pendingDraft.normalizedEmail === normalizedEmail &&
-        (!isLiveVoiceSession || (context.userTurnCount ?? 0) > pendingDraft.userTurnCountAtDraft);
+        (!isLiveVoiceSession || (context.userTurnCount ?? 0) > pendingDraft.userTurnCountAtDraft)
+      ) {
+        const draft = pendingDraft.verified;
+        const nameOk =
+          (draft.customerName ?? '') === (finalVerified.customerName ?? '') ||
+          (!spelledNameLetters && isMinorSpellingDrift(draft.customerName, finalVerified.customerName));
+        const phoneOk = (draft.phone ?? '') === (finalVerified.phone ?? '');
+        const emailOk =
+          (draft.customerEmail ?? '') === (finalVerified.customerEmail ?? '') ||
+          (!spelledEmailLetters &&
+            isMinorSpellingDrift(draft.customerEmail, finalVerified.customerEmail));
+        const addressOk =
+          (draft.address ?? '') === (finalVerified.address ?? '') ||
+          (!spelledAddressLetters && isMinorSpellingDrift(draft.address, finalVerified.address));
+
+        if (nameOk && phoneOk && emailOk && addressOk) {
+          draftMatchesAndCallerReplied = true;
+          finalVerified = draft;
+        }
+      }
 
       if (!callerConfirmedDetails || (isLiveVoiceSession && !draftMatchesAndCallerReplied)) {
         if (isLiveVoiceSession) {
           pendingDraft = {
             slotId,
-            normalizedEmail,
+            verified: finalVerified,
             userTurnCountAtDraft: context.userTurnCount ?? 0,
           };
         }
@@ -121,16 +166,26 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
           slotId,
           callerConfirmedDetails,
           userTurnCount: context.userTurnCount ?? null,
-          spelledEmailForReadback,
+          spelledNameForReadback: gateway.readback.spelledNameForReadback,
+          spelledEmailForReadback: gateway.readback.spelledEmailForReadback,
         });
+
+        const nameDisplay = gateway.readback.spelledNameForReadback
+          ? `${finalVerified.customerName ?? customerName} (spelled "${gateway.readback.spelledNameForReadback}")`
+          : (finalVerified.customerName ?? customerName);
+        const phoneDisplay = finalVerified.phone ?? phone;
+        const spelledEmailForReadback = gateway.readback.spelledEmailForReadback;
+
         return {
           success: false,
           error: 'CONFIRMATION_REQUIRED',
+          verifiedDetails: finalVerified,
+          verifiedEmail: finalVerified.customerEmail ?? null,
+          spelledNameForReadback: gateway.readback.spelledNameForReadback,
           spelledEmailForReadback,
-          verifiedEmail: effectiveEmail ?? null,
           message: spelledEmailForReadback
-            ? `NOT BOOKED YET. Warmly read back these details ONCE right now — Patient: ${customerName}, Phone: ${phone}, Service: ${reason}, and email spelled as "${spelledEmailForReadback}" — then ask naturally: "Does everything sound right?" STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`
-            : `NOT BOOKED YET. Warmly read back these details ONCE right now — Patient: ${customerName}, Phone: ${phone}, Service: ${reason} — then ask naturally: "Does everything sound right?" STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`,
+            ? `NOT BOOKED YET. Warmly read back these exact verified details ONCE right now — Patient: ${nameDisplay}, Phone: ${phoneDisplay}, Service: ${reason}, and email spelled as "${spelledEmailForReadback}" — then ask naturally: "Does everything sound right?" STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`
+            : `NOT BOOKED YET. Warmly read back these exact verified details ONCE right now — Patient: ${nameDisplay}, Phone: ${phoneDisplay}, Service: ${reason} — then ask naturally: "Does everything sound right?" STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`,
         };
       }
 
@@ -147,10 +202,10 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
       try {
         const result = await bookingService.bookAppointment(context, {
           slotId,
-          customerName,
-          phone,
-          ...(effectiveEmail ? { customerEmail: effectiveEmail } : {}),
-          ...(address ? { address } : {}),
+          customerName: finalVerified.customerName ?? customerName,
+          phone: finalVerified.phone ?? phone,
+          ...(finalVerified.customerEmail ? { customerEmail: finalVerified.customerEmail } : {}),
+          ...(finalVerified.address ? { address: finalVerified.address } : {}),
           reason,
           idempotencyKey,
           asyncCalendarSync: true,

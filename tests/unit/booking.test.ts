@@ -7,7 +7,13 @@ import { InMemoryBusinessRepository } from '../../src/repositories/business-repo
 import { AvailabilityService } from '../../src/services/availability-service.ts';
 import { BookingService } from '../../src/services/booking-service.ts';
 import { BusinessService } from '../../src/services/business-service.ts';
-import { parseSpelledEmail, resolveVerifiedEmail } from '../../src/lib/email-spelling.ts';
+import {
+  parseSpelledEmail,
+  parseSpelledPhone,
+  parseSpelledText,
+  resolveVerifiedEmail,
+  verifyCallerDetailsGateway,
+} from '../../src/lib/spelling-gateway.ts';
 import { createBookAppointmentTool } from '../../src/tools/book-appointment.ts';
 import { createCancelAppointmentTool } from '../../src/tools/cancel-appointment.ts';
 import { createGetAppointmentDetailsTool } from '../../src/tools/get-appointment-details.ts';
@@ -537,7 +543,14 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     expect(busy).toHaveLength(0);
   });
 
-  it('deterministically reconstructs exact spelled emails without hardcoded names', () => {
+  it('deterministically reconstructs any spelled name, phone, email, or address without hardcoded words', () => {
+    expect(parseSpelledText('M-U-H-A-M-M-A-D D-A-N-I-Y-A-L')).toBe('Muhammad Daniyal');
+    expect(parseSpelledText('m u h a m m a d space d a n i y a l')).toBe('Muhammad Daniyal');
+    expect(parseSpelledText('D-A-N-I-Y-A-L', 'Muhammad Danial')).toBe('Muhammad Daniyal');
+    expect(parseSpelledPhone('plus nine two three two eight three one two one seven zero two')).toBe(
+      '+923283121702',
+    );
+    expect(parseSpelledPhone('zero three double two one seven zero two')).toBe('03221702');
     expect(parseSpelledEmail('m a l i k d a n i y a l z a f a r at gmail dot com')).toBe(
       'malikdaniyalzafar@gmail.com',
     );
@@ -548,6 +561,23 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
       'john.doe_42@outlook.co.uk',
     );
 
+    const gateway = verifyCallerDetailsGateway({
+      customerName: 'Muhammad Danial',
+      spelledNameLetters: 'D-A-N-I-Y-A-L',
+      phone: '03283121709',
+      spelledPhoneDigits: 'zero three two eight three one two one seven zero two',
+      customerEmail: 'malikdanialzafar@gmail.com',
+      spelledEmailLetters: 'm a l i k d a n i y a l z a f a r at gmail dot com',
+      address: 'Gulbarg',
+      spelledAddressLetters: 'G-U-L-B-E-R-G',
+    });
+    expect(gateway.verified.customerName).toBe('Muhammad Daniyal');
+    expect(gateway.verified.phone).toBe('03283121702');
+    expect(gateway.verified.customerEmail).toBe('malikdaniyalzafar@gmail.com');
+    expect(gateway.verified.address).toBe('Gulberg');
+    expect(gateway.corrections).toHaveLength(4);
+    expect(gateway.readback.spelledEmailForReadback).toContain('D - A - N - I - Y - A - L');
+
     const resolved = resolveVerifiedEmail(
       'malikdanialzafar@gmail.com',
       'm a l i k d a n i y a l z a f a r at gmail dot com',
@@ -555,10 +585,9 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     expect(resolved.email).toBe('malikdaniyalzafar@gmail.com');
     expect(resolved.source).toBe('spelled');
     expect(resolved.spelledMismatch).toBe(true);
-    expect(resolved.spelledForVoice).toContain('D - A - N - I - Y - A - L');
   });
 
-  it('enforces single-confirmation draft + spell gate on bookAppointment and updateAppointment', async () => {
+  it('enforces single-confirmation draft + unified spelling gateway + confirmed draft lock on bookAppointment and updateAppointment', async () => {
     const businessService = new BusinessService(new InMemoryBusinessRepository([demoBusiness]));
     const appointmentRepository = new InMemoryAppointmentRepository();
     const availability = new AvailabilityService({
@@ -578,13 +607,14 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     });
     const chosen = slots.availableSlots[0]!;
 
-    // 1) Initial booking: silent draft check (callerConfirmedDetails: false) with spell gate
+    // 1) Initial booking: silent draft check (callerConfirmedDetails: false) with unified spelling gateway
     const liveCtx = { ...northstarContext, callId: 'spell-gate-call', userTurnCount: 4 };
     const bookTool = createBookAppointmentTool(liveCtx, booking);
     const draft = (await bookTool.execute(
       {
         slotId: chosen.slotId,
-        customerName: 'Muhammad Daniyal',
+        customerName: 'Muhammad Danial', // simulated LLM autocorrect drop
+        spelledNameLetters: 'M-U-H-A-M-M-A-D D-A-N-I-Y-A-L',
         phone: '03283121702',
         customerEmail: 'malikdanialzafar@gmail.com', // simulated LLM autocorrect drop
         spelledEmailLetters: 'm a l i k d a n i y a l z a f a r at gmail dot com',
@@ -596,23 +626,25 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
       success: boolean;
       error?: string;
       verifiedEmail?: string | null;
+      spelledNameForReadback?: string | null;
       spelledEmailForReadback?: string | null;
     };
 
     expect(draft.success).toBe(false);
     expect(draft.error).toBe('CONFIRMATION_REQUIRED');
     expect(draft.verifiedEmail).toBe('malikdaniyalzafar@gmail.com');
+    expect(draft.spelledNameForReadback).toContain('D - A - N - I - Y - A - L');
     expect(draft.spelledEmailForReadback).toContain('D - A - N - I - Y - A - L');
 
-    // Caller confirms ONCE on next turn -> immediately books with exact spelled email
+    // Caller confirms ONCE on next turn — even if LLM drops spelled* params and drifts back to
+    // autocorrected spelling, Confirmed Draft Lock writes the exact confirmed values!
     liveCtx.userTurnCount = 5;
     const finalized = (await bookTool.execute(
       {
         slotId: chosen.slotId,
-        customerName: 'Muhammad Daniyal',
+        customerName: 'Muhammad Danial',
         phone: '03283121702',
         customerEmail: 'malikdanialzafar@gmail.com',
-        spelledEmailLetters: 'm a l i k d a n i y a l z a f a r at gmail dot com',
         reason: 'General Medical Consultation',
         callerConfirmedDetails: true,
       },
@@ -623,6 +655,7 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     expect(finalized.bookingCode).toBe('BK001');
 
     const [storedAfterBook] = await appointmentRepository.listAppointments(northstarContext);
+    expect(storedAfterBook?.customerName).toBe('Muhammad Daniyal');
     expect(storedAfterBook?.customerEmail).toBe('malikdaniyalzafar@gmail.com');
 
     // 2) Batched update: draft blocks until caller confirms all edits once
