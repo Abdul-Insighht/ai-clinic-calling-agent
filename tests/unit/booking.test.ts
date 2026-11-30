@@ -258,9 +258,9 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
 
     const booked = await booking.bookAppointment(northstarContext, {
       slotId: chosen.slotId,
-      customerName: 'Muhammad Danial',
-      phone: '03001234567',
-      address: 'Street 12, Lahore',
+      customerName: 'Tariq Bilal',
+      phone: '03005550101',
+      address: 'Street 12, Model Town',
       reason: 'AC repair',
       idempotencyKey: 'call-update:1',
       nowIso: now.toUTC().toISO()!,
@@ -270,18 +270,18 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
 
     const updated = await booking.updateAppointment(northstarContext, {
       bookingId: booked.booking.id,
-      customerName: 'Muhammad Daniyal',
+      customerName: 'Tariq Bilal Khan',
     });
 
     expect(updated.success).toBe(true);
     if (updated.success) {
-      expect(updated.booking.customerName).toBe('Muhammad Daniyal');
+      expect(updated.booking.customerName).toBe('Tariq Bilal Khan');
       expect(updated.calendarUpdated).toBe(true);
     }
     expect(calendar.updatedEvents).toHaveLength(1);
     expect(calendar.updatedEvents[0]?.eventId).toBe('gcal-evt-1');
-    expect(calendar.updatedEvents[0]?.summary).toContain('Muhammad Daniyal');
-    expect(calendar.updatedEvents[0]?.description).toContain('Customer: Muhammad Daniyal');
+    expect(calendar.updatedEvents[0]?.summary).toContain('Tariq Bilal Khan');
+    expect(calendar.updatedEvents[0]?.description).toContain('Customer: Tariq Bilal Khan');
   });
 
   it('blocks bookAppointment tool when callerConfirmedDetails is false (prevents premature WhatsApp/Email)', async () => {
@@ -309,7 +309,7 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
       {
         slotId: chosen.slotId,
         customerName: 'Unconfirmed Caller',
-        phone: '03283121702',
+        phone: '03005550102',
         reason: 'General Medical Consultation',
         callerConfirmedDetails: false,
       },
@@ -328,9 +328,9 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     const premature = (await liveTool.execute(
       {
         slotId: chosen.slotId,
-        customerName: 'Abdul Rehman',
-        phone: '03283121702',
-        customerEmail: 'hafizrehman3321@gmail.com',
+        customerName: 'Samir Farooq',
+        phone: '03005550102',
+        customerEmail: 'samirfarooq42@example.com',
         reason: 'General Medical Consultation',
         callerConfirmedDetails: true,
       },
@@ -339,7 +339,7 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
 
     expect(premature.success).toBe(false);
     expect(premature.error).toBe('CONFIRMATION_REQUIRED');
-    expect(premature.spelledEmailForReadback).toContain('R - E - H - M - A - N');
+    expect(premature.spelledEmailForReadback).toContain('F - A - R - O - O - Q');
     expect(await appointmentRepository.listAppointments(northstarContext)).toHaveLength(0);
 
     // After caller speaks explicit confirmation in the next turn (userTurnCount increments), booking succeeds
@@ -347,9 +347,9 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     const confirmed = (await liveTool.execute(
       {
         slotId: chosen.slotId,
-        customerName: 'Abdul Rehman',
-        phone: '03283121702',
-        customerEmail: 'hafizrehman3321@gmail.com',
+        customerName: 'Samir Farooq',
+        phone: '03005550102',
+        customerEmail: 'samirfarooq42@example.com',
         reason: 'General Medical Consultation',
         callerConfirmedDetails: true,
       },
@@ -381,7 +381,7 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     const first = await booking.bookAppointment(northstarContext, {
       slotId: slots.availableSlots[0]!.slotId,
       customerName: 'Patient One',
-      phone: '03283121701',
+      phone: '03005550111',
       reason: 'Checkup 1',
       idempotencyKey: 'seq:1',
       nowIso: now.toUTC().toISO()!,
@@ -389,7 +389,7 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     const second = await booking.bookAppointment(northstarContext, {
       slotId: slots.availableSlots[1]!.slotId,
       customerName: 'Patient Two',
-      phone: '03283121702',
+      phone: '03005550112',
       reason: 'Checkup 2',
       idempotencyKey: 'seq:2',
       nowIso: now.toUTC().toISO()!,
@@ -419,9 +419,9 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     });
     const booked = await booking.bookAppointment(northstarContext, {
       slotId: slots.availableSlots[0]!.slotId,
-      customerName: 'Hafiz Rehman',
-      phone: '03283121702',
-      customerEmail: 'hafizrahman3321@gmail.com',
+      customerName: 'Nadia Saleem',
+      phone: '03005550120',
+      customerEmail: 'nadiasalem@example.com',
       reason: 'General Medical Consultation',
       idempotencyKey: 'cross-call:1',
       nowIso: now.toUTC().toISO()!,
@@ -442,22 +442,22 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
 
     // Correct caller verification (phone last 4 digits) succeeds
     const found = (await lookupTool.execute(
-      { bookingCode: 'bk-001', verificationHint: '1702' },
+      { bookingCode: 'bk-001', verificationHint: '0120' },
       {} as never,
     )) as { success: boolean; bookingCode?: string; customerName?: string };
     expect(found.success).toBe(true);
     expect(found.bookingCode).toBe('BK001');
-    expect(found.customerName).toBe('Hafiz Rehman');
+    expect(found.customerName).toBe('Nadia Saleem');
 
     // Cross-call update by BK001 with matching caller name fixes email typo
     const updated = await booking.updateAppointment(followUpCallCtx, {
       bookingId: 'BK001',
-      verificationHint: 'Hafiz Rehman',
-      customerEmail: 'hafizrehman3321@gmail.com',
+      verificationHint: 'Nadia Saleem',
+      customerEmail: 'nadiasaleem@example.com',
     });
     expect(updated.success).toBe(true);
     if (updated.success) {
-      expect(updated.booking.customerEmail).toBe('hafizrehman3321@gmail.com');
+      expect(updated.booking.customerEmail).toBe('nadiasaleem@example.com');
     }
   });
 
@@ -481,8 +481,8 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     });
     const booked = await booking.bookAppointment(northstarContext, {
       slotId: slots.availableSlots[0]!.slotId,
-      customerName: 'Ayesha Khan',
-      phone: '03283121702',
+      customerName: 'Sara Ahmed',
+      phone: '03005550130',
       reason: 'General Medical Consultation',
       idempotencyKey: 'cancel-reschedule:1',
       nowIso: now.toUTC().toISO()!,
@@ -496,7 +496,7 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
       {
         bookingCode: 'BK001',
         newSlotId: slots.availableSlots[1]!.slotId,
-        verificationHint: '1702',
+        verificationHint: '0130',
         callerConfirmedReschedule: false,
       },
       {} as never,
@@ -507,7 +507,7 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     const rescheduled = await booking.rescheduleAppointment(northstarContext, {
       bookingRef: 'BK001',
       newSlotId: slots.availableSlots[1]!.slotId,
-      verificationHint: 'Ayesha',
+      verificationHint: 'Sara',
       nowIso: now.toUTC().toISO()!,
     });
     expect(rescheduled.success).toBe(true);
@@ -521,14 +521,14 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     // Cancel BK001 (requires explicit confirmation)
     const cancelTool = createCancelAppointmentTool(northstarContext, booking);
     const blockedCancel = (await cancelTool.execute(
-      { bookingCode: 'BK001', verificationHint: '1702', callerConfirmedCancel: false },
+      { bookingCode: 'BK001', verificationHint: '0130', callerConfirmedCancel: false },
       {} as never,
     )) as { success: boolean; error?: string };
     expect(blockedCancel.success).toBe(false);
     expect(blockedCancel.error).toBe('CONFIRMATION_REQUIRED');
 
     const cancelled = (await cancelTool.execute(
-      { bookingCode: 'BK001', verificationHint: '1702', callerConfirmedCancel: true },
+      { bookingCode: 'BK001', verificationHint: '0130', callerConfirmedCancel: true },
       {} as never,
     )) as { success: boolean; status?: string };
     expect(cancelled.success).toBe(true);
@@ -544,58 +544,58 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
   });
 
   it('deterministically reconstructs any spelled name, phone, email, or address without hardcoded words', () => {
-    expect(parseSpelledText('M-U-H-A-M-M-A-D D-A-N-I-Y-A-L')).toBe('Muhammad Daniyal');
-    expect(parseSpelledText('m u h a m m a d space d a n i y a l')).toBe('Muhammad Daniyal');
-    expect(parseSpelledText('D-A-N-I-Y-A-L', 'Muhammad Danial')).toBe('Muhammad Daniyal');
+    expect(parseSpelledText('T-A-R-I-Q B-I-L-A-L')).toBe('Tariq Bilal');
+    expect(parseSpelledText('t a r i q space b i l a l')).toBe('Tariq Bilal');
+    expect(parseSpelledText('B-I-L-A-A-L', 'Tariq Bilal')).toBe('Tariq Bilaal');
     // Multi-word names spelled without commas preserve word boundaries with spaces (never commas!)
     expect(
-      parseSpelledText('m u h a m m a d a b d u l r e h m a n', 'Muhammad Abdul Rahman'),
-    ).toBe('Muhammad Abdul Rehman');
+      parseSpelledText('s y e d z e e s h a n a h m e d', 'Syed Zishan Ahmad'),
+    ).toBe('Syed Zeeshan Ahmed');
     expect(
       parseSpelledText(
-        'm u h a m m a d d a n i y a l z a f a r m a l i k',
-        'Muhammad Danial Zafar Malik',
+        'o m a r f a r o o q k h a n s i d d i q i',
+        'Umar Faroq Khan Siddiqui',
       ),
-    ).toBe('Muhammad Daniyal Zafar Malik');
-    expect(parseSpelledPhone('plus nine two three two eight three one two one seven zero two')).toBe(
-      '+923283121702',
+    ).toBe('Omar Farooq Khan Siddiqi');
+    expect(parseSpelledPhone('plus nine two three zero zero five five five zero one nine nine')).toBe(
+      '+923005550199',
     );
-    expect(parseSpelledPhone('zero three double two one seven zero two')).toBe('03221702');
+    expect(parseSpelledPhone('zero three double five zero one nine nine')).toBe('03550199');
     expect(
-      parseSpelledPhone('sifar teen do aath teen aik do aik saat sifar do'),
-    ).toBe('03283121702');
-    expect(parseSpelledEmail('m a l i k d a n i y a l z a f a r at gmail dot com')).toBe(
-      'malikdaniyalzafar@gmail.com',
+      parseSpelledPhone('sifar teen sifar sifar paanch paanch paanch sifar aik nau nau'),
+    ).toBe('03005550199');
+    expect(parseSpelledEmail('a l e x j o r d a n 9 9 at example dot com')).toBe(
+      'alexjordan99@example.com',
     );
     expect(
-      parseSpelledEmail('m-a-l-i-k-d-a-n-i-y-a-l-z-a-f-a-r', 'malikdanialzafar@gmail.com'),
-    ).toBe('malikdaniyalzafar@gmail.com');
-    expect(parseSpelledEmail('j o h n dot d o e underscore 4 2 at outlook dot co dot uk')).toBe(
-      'john.doe_42@outlook.co.uk',
+      parseSpelledEmail('a-l-e-x-j-o-r-d-a-n-9-9', 'alexjorden99@example.com'),
+    ).toBe('alexjordan99@example.com');
+    expect(parseSpelledEmail('j o h n dot d o e underscore 4 2 at example dot co dot uk')).toBe(
+      'john.doe_42@example.co.uk',
     );
 
     const gateway = verifyCallerDetailsGateway({
-      customerName: 'Muhammad Danial',
-      spelledNameLetters: 'D-A-N-I-Y-A-L',
-      phone: '03283121709',
-      spelledPhoneDigits: 'zero three two eight three one two one seven zero two',
-      customerEmail: 'malikdanialzafar@gmail.com',
-      spelledEmailLetters: 'm a l i k d a n i y a l z a f a r at gmail dot com',
-      address: 'Gulbarg',
-      spelledAddressLetters: 'G-U-L-B-E-R-G',
+      customerName: 'Tariq Bilal',
+      spelledNameLetters: 'B-I-L-A-A-L',
+      phone: '03005550198',
+      spelledPhoneDigits: 'zero three zero zero five five five zero one nine nine',
+      customerEmail: 'alexjorden99@example.com',
+      spelledEmailLetters: 'a l e x j o r d a n 9 9 at example dot com',
+      address: 'Modle Town',
+      spelledAddressLetters: 'M-O-D-E-L, T-O-W-N',
     });
-    expect(gateway.verified.customerName).toBe('Muhammad Daniyal');
-    expect(gateway.verified.phone).toBe('03283121702');
-    expect(gateway.verified.customerEmail).toBe('malikdaniyalzafar@gmail.com');
-    expect(gateway.verified.address).toBe('Gulberg');
+    expect(gateway.verified.customerName).toBe('Tariq Bilaal');
+    expect(gateway.verified.phone).toBe('03005550199');
+    expect(gateway.verified.customerEmail).toBe('alexjordan99@example.com');
+    expect(gateway.verified.address).toBe('Model Town');
     expect(gateway.corrections).toHaveLength(4);
-    expect(gateway.readback.spelledEmailForReadback).toContain('D - A - N - I - Y - A - L');
+    expect(gateway.readback.spelledEmailForReadback).toContain('J - O - R - D - A - N');
 
     const resolved = resolveVerifiedEmail(
-      'malikdanialzafar@gmail.com',
-      'm a l i k d a n i y a l z a f a r at gmail dot com',
+      'alexjorden99@example.com',
+      'a l e x j o r d a n 9 9 at example dot com',
     );
-    expect(resolved.email).toBe('malikdaniyalzafar@gmail.com');
+    expect(resolved.email).toBe('alexjordan99@example.com');
     expect(resolved.source).toBe('spelled');
     expect(resolved.spelledMismatch).toBe(true);
   });
@@ -626,8 +626,8 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     const missingEmail = (await bookTool.execute(
       {
         slotId: chosen.slotId,
-        customerName: 'Muhammad Danial',
-        phone: '03283121702',
+        customerName: 'Tariq Bilal',
+        phone: '03005550199',
         reason: 'General Medical Consultation',
         callerConfirmedDetails: false,
       },
@@ -640,11 +640,11 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     const draft = (await bookTool.execute(
       {
         slotId: chosen.slotId,
-        customerName: 'Muhammad Danial', // simulated LLM autocorrect drop
-        spelledNameLetters: 'M-U-H-A-M-M-A-D, D-A-N-I-Y-A-L',
-        phone: '03283121702',
-        customerEmail: 'malikdanialzafar@gmail.com', // simulated LLM autocorrect drop
-        spelledEmailLetters: 'm a l i k d a n i y a l z a f a r at gmail dot com',
+        customerName: 'Tariq Bilal', // simulated LLM autocorrect drop
+        spelledNameLetters: 'T-A-R-I-Q, B-I-L-A-A-L',
+        phone: '03005550199',
+        customerEmail: 'alexjorden99@example.com', // simulated LLM autocorrect drop
+        spelledEmailLetters: 'a l e x j o r d a n 9 9 at example dot com',
         reason: 'General Medical Consultation',
         callerConfirmedDetails: false,
       },
@@ -660,10 +660,10 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
 
     expect(draft.success).toBe(false);
     expect(draft.error).toBe('CONFIRMATION_REQUIRED');
-    expect(draft.verifiedEmail).toBe('malikdaniyalzafar@gmail.com');
-    expect(draft.spelledNameForReadback).toContain('D - A - N - I - Y - A - L');
-    expect(draft.spelledPhoneForReadback).toBe('0 - 3 - 2 - 8 - 3 - 1 - 2 - 1 - 7 - 0 - 2');
-    expect(draft.spelledEmailForReadback).toContain('D - A - N - I - Y - A - L');
+    expect(draft.verifiedEmail).toBe('alexjordan99@example.com');
+    expect(draft.spelledNameForReadback).toContain('B - I - L - A - A - L');
+    expect(draft.spelledPhoneForReadback).toBe('0 - 3 - 0 - 0 - 5 - 5 - 5 - 0 - 1 - 9 - 9');
+    expect(draft.spelledEmailForReadback).toContain('J - O - R - D - A - N');
 
     // Caller confirms ONCE on next turn — even if LLM drops spelled* params and drifts back to
     // autocorrected spelling, Confirmed Draft Lock writes the exact confirmed values!
@@ -671,9 +671,9 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     const finalized = (await bookTool.execute(
       {
         slotId: chosen.slotId,
-        customerName: 'Muhammad Danial',
-        phone: '03283121702',
-        customerEmail: 'malikdanialzafar@gmail.com',
+        customerName: 'Tariq Bilal',
+        phone: '03005550199',
+        customerEmail: 'alexjorden99@example.com',
         reason: 'General Medical Consultation',
         callerConfirmedDetails: true,
       },
@@ -684,18 +684,18 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     expect(finalized.bookingCode).toBe('BK001');
 
     const [storedAfterBook] = await appointmentRepository.listAppointments(northstarContext);
-    expect(storedAfterBook?.customerName).toBe('Muhammad Daniyal');
-    expect(storedAfterBook?.customerEmail).toBe('malikdaniyalzafar@gmail.com');
+    expect(storedAfterBook?.customerName).toBe('Tariq Bilaal');
+    expect(storedAfterBook?.customerEmail).toBe('alexjordan99@example.com');
 
     // 2) Batched update: draft blocks until caller confirms all edits once
     const updateTool = createUpdateAppointmentTool(liveCtx, booking);
     const updateDraft = (await updateTool.execute(
       {
         bookingId: 'BK001',
-        customerName: 'Muhammad Daniyal Zafar',
-        phone: '03001234567',
-        customerEmail: 'zafardanial@gmail.com', // simulated LLM autocorrect drop
-        spelledEmailLetters: 'z a f a r d a n i y a l at gmail dot com',
+        customerName: 'Tariq Bilaal Khan',
+        phone: '03005550188',
+        customerEmail: 'samirfaroq@example.com', // simulated LLM autocorrect drop
+        spelledEmailLetters: 's a m i r f a r o o q at example dot com',
         callerConfirmedDetails: false,
       },
       {} as never,
@@ -708,30 +708,30 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
 
     expect(updateDraft.success).toBe(false);
     expect(updateDraft.error).toBe('CONFIRMATION_REQUIRED');
-    expect(updateDraft.verifiedEmail).toBe('zafardaniyal@gmail.com');
-    expect(updateDraft.spelledEmailForReadback).toContain('D - A - N - I - Y - A - L');
+    expect(updateDraft.verifiedEmail).toBe('samirfarooq@example.com');
+    expect(updateDraft.spelledEmailForReadback).toContain('F - A - R - O - O - Q');
 
     // DB must remain untouched before final caller confirmation
     const [untouched] = await appointmentRepository.listAppointments(northstarContext);
-    expect(untouched?.customerName).toBe('Muhammad Daniyal');
-    expect(untouched?.customerEmail).toBe('malikdaniyalzafar@gmail.com');
+    expect(untouched?.customerName).toBe('Tariq Bilaal');
+    expect(untouched?.customerEmail).toBe('alexjordan99@example.com');
 
     // Caller confirms ONCE on next turn -> all batched edits saved together
     liveCtx.userTurnCount = 6;
     const updateConfirmed = (await updateTool.execute(
       {
         bookingId: 'BK001',
-        customerName: 'Muhammad Daniyal Zafar',
-        phone: '03001234567',
-        customerEmail: 'zafardanial@gmail.com',
-        spelledEmailLetters: 'z a f a r d a n i y a l at gmail dot com',
+        customerName: 'Tariq Bilaal Khan',
+        phone: '03005550188',
+        customerEmail: 'samirfaroq@example.com',
+        spelledEmailLetters: 's a m i r f a r o o q at example dot com',
         callerConfirmedDetails: true,
       },
       {} as never,
     )) as { success: boolean; customerName?: string; customerEmail?: string | null };
 
     expect(updateConfirmed.success).toBe(true);
-    expect(updateConfirmed.customerName).toBe('Muhammad Daniyal Zafar');
-    expect(updateConfirmed.customerEmail).toBe('zafardaniyal@gmail.com');
+    expect(updateConfirmed.customerName).toBe('Tariq Bilaal Khan');
+    expect(updateConfirmed.customerEmail).toBe('samirfarooq@example.com');
   });
 });
