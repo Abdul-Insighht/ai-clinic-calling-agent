@@ -63,6 +63,7 @@ export type BusinessProfile = {
   googleCalendarId?: string | null;
   aiVoice?: string;
   aiModel?: string;
+  supportedLanguages?: string[];
   organizationSpec?: OrganizationSpec;
 };
 

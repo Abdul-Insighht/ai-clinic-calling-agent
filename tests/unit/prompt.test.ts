@@ -74,4 +74,16 @@ describe('Phase 2 — English-only structured receptionist prompt', () => {
     expect(prompt.length).toBeLessThan(6500);
     expect(prompt.split('\n').length).toBeLessThan(90);
   });
+
+  it('enables bilingual English and Pakistani Urdu mode when configured without breaking latency budget', () => {
+    const bilingualPrompt = buildReceptionistPrompt({
+      ...demoBusiness,
+      supportedLanguages: ['English', 'Urdu'],
+    });
+    expect(bilingualPrompt).toContain('2. BILINGUAL LANGUAGE POLICY (ENGLISH & PAKISTANI URDU)');
+    expect(bilingualPrompt).toContain('Pakistani Urdu');
+    expect(bilingualPrompt).toContain('CRITICAL TOOL RULE: Always pass ALL tool arguments');
+    expect(bilingualPrompt).not.toContain('Conduct all conversations in English only.');
+    expect(bilingualPrompt.length).toBeLessThan(6900);
+  });
 });

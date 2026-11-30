@@ -551,6 +551,9 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
       '+923283121702',
     );
     expect(parseSpelledPhone('zero three double two one seven zero two')).toBe('03221702');
+    expect(
+      parseSpelledPhone('sifar teen do aath teen aik do aik saat sifar do'),
+    ).toBe('03283121702');
     expect(parseSpelledEmail('m a l i k d a n i y a l z a f a r at gmail dot com')).toBe(
       'malikdaniyalzafar@gmail.com',
     );

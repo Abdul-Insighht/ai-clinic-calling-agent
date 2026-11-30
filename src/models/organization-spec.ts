@@ -224,5 +224,6 @@ export function toBusinessProfile(spec: OrganizationSpec): BusinessProfile {
     pricingPolicy: spec.escalationRules.pricingPolicy,
     appointmentDurationMinutes: spec.availability.defaultDurationMinutes,
     aiVoice: spec.aiInstructions.voice,
+    supportedLanguages: spec.aiInstructions.languages,
   };
 }

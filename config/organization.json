@@ -167,9 +167,9 @@
   },
   "aiInstructions": {
     "assistantName": "Sarah",
-    "voice": "Puck",
+    "voice": "Aoede",
     "tone": "warm, empathetic, concise, and professional",
-    "languages": ["English"],
+    "languages": ["English", "Urdu"],
     "defaultLanguage": "English",
     "greeting": "Thank you for calling CareFirst Medical Clinic! This is Sarah, how can I help you today?",
     "prohibitedClaims": [

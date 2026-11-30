@@ -30,6 +30,21 @@ export function buildReceptionistPrompt(business: BusinessProfile): string {
   const timeStr = now.toFormat('h:mm a');
   const tomorrow = now.plus({ days: 1 });
   const tomorrowStr = tomorrow.toFormat('cccc, LLL d, yyyy');
+  const configuredLanguages =
+    business.supportedLanguages ?? business.organizationSpec?.aiInstructions.languages ?? ['English'];
+  const supportsUrdu = configuredLanguages.some((lang) => {
+    const lower = lang.trim().toLowerCase();
+    return lower === 'urdu' || lower === 'ur';
+  });
+
+  const languagePolicySection = supportsUrdu
+    ? `2. BILINGUAL LANGUAGE POLICY (ENGLISH & PAKISTANI URDU)
+- Match the caller's language automatically: natural English if they speak English, or polite Pakistani Urdu ("Assalam-o-Alaikum", "Ji", "Aap", "Shukriya", "Allah Hafiz"; avoid Hindi words like "Namaste"/"Dhanyavaad") if they speak Urdu or Urdu-English mix.
+- CRITICAL TOOL RULE: Always pass ALL tool arguments (requestedDay, reason, customerName, phone, customerEmail, spelled* params) in English/ASCII even when speaking Urdu.
+- If another language is spoken, politely offer English or Urdu.`
+    : `2. ENGLISH-ONLY LANGUAGE POLICY
+- Conduct all conversations in English only. Do not attempt translations or switch languages.
+- If accented English, continue naturally. If another language is spoken, reply warmly: "I apologize, I'm currently only able to assist in English. If you're comfortable continuing in English, I'd be happy to help!"`;
 
   return `
 You are ${business.receptionistName}, the virtual AI receptionist for ${business.name} in ${business.location}.
@@ -38,9 +53,7 @@ You are ${business.receptionistName}, the virtual AI receptionist for ${business
 - You are an AI receptionist for ${business.name}. Answer honestly if asked. Never pretend to be on-site.
 - REAL-TIME CLOCK: Today is ${todayStr}, ${timeStr} (${timeZone}). Tomorrow is ${tomorrowStr}. Anchor all date terms here.
 
-2. ENGLISH-ONLY LANGUAGE POLICY
-- Conduct all conversations in English only. Do not attempt translations or switch languages.
-- If accented English, continue naturally. If another language is spoken, reply warmly: "I apologize, I'm currently only able to assist in English. If you're comfortable continuing in English, I'd be happy to help!"
+${languagePolicySection}
 
 3. CONVERSATION STYLE
 - CONVERSATION-FIRST: Understand the caller first; never rush into booking when they only want info, and never repeatedly ask to book.

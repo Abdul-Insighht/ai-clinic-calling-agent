@@ -24,6 +24,7 @@ const EMAIL_TOKEN_MAP: Record<string, string> = {
 };
 
 const DIGIT_WORD_MAP: Record<string, string> = {
+  // English spoken digits
   zero: '0',
   oh: '0',
   o: '0',
@@ -36,6 +37,25 @@ const DIGIT_WORD_MAP: Record<string, string> = {
   seven: '7',
   eight: '8',
   nine: '9',
+  // Urdu spoken digits (Roman Urdu transliterations)
+  sifar: '0',
+  sifr: '0',
+  aik: '1',
+  ek: '1',
+  do: '2',
+  teen: '3',
+  chaar: '4',
+  char: '4',
+  paanch: '5',
+  panch: '5',
+  chhay: '6',
+  cheh: '6',
+  che: '6',
+  saat: '7',
+  sat: '7',
+  aath: '8',
+  ath: '8',
+  nau: '9',
 };
 
 const TEXT_WORD_BREAK_TOKENS = new Set(['space', 'blank', 'newword']);

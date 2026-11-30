@@ -195,6 +195,18 @@ export class PostgresBusinessRepository implements BusinessRepository {
         // Optional table/row; ignore if workspace_settings is not yet initialized
       }
 
+      const envLanguages = process.env.SUPPORTED_LANGUAGES
+        ?.split(',')
+        .map((l) => l.trim())
+        .filter(Boolean);
+      const supportedLanguages =
+        organizationSpec?.aiInstructions.languages ??
+        (envLanguages && envLanguages.length > 0
+          ? envLanguages
+          : row.timezone === 'Asia/Karachi'
+            ? ['English', 'Urdu']
+            : ['English']);
+
       return {
         id: row.id,
         name: row.name,
@@ -214,6 +226,7 @@ export class PostgresBusinessRepository implements BusinessRepository {
         googleCalendarId: row.google_calendar_id,
         aiVoice: row.ai_voice,
         aiModel: row.ai_model,
+        supportedLanguages,
         ...(organizationSpec ? { organizationSpec } : {}),
       };
     }, this.pool ?? getDbPool());
