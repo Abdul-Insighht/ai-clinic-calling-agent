@@ -206,9 +206,8 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
         const nameDisplay = gateway.readback.spelledNameForReadback
           ? `${finalVerified.customerName ?? customerName} (then spell: "${gateway.readback.spelledNameForReadback}")`
           : (finalVerified.customerName ?? customerName);
-        const phoneDisplay = gateway.readback.spelledPhoneForReadback
-          ? `${finalVerified.phone ?? phone} (then digits: "${gateway.readback.spelledPhoneForReadback}")`
-          : (finalVerified.phone ?? phone);
+        const phoneDisplay =
+          gateway.readback.spelledPhoneForReadback ?? (finalVerified.phone ?? phone);
         const spelledEmailForReadback = gateway.readback.spelledEmailForReadback;
         const emailDisplay =
           finalVerified.customerEmail && spelledEmailForReadback
@@ -224,8 +223,8 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
           spelledPhoneForReadback: gateway.readback.spelledPhoneForReadback,
           spelledEmailForReadback,
           message: emailDisplay
-            ? `NOT BOOKED YET. Respond in the caller's language (English or Urdu). Read back these exact verified details ONCE — say each complete value first, then its spelling/digits: Patient: ${nameDisplay}; Phone: ${phoneDisplay}; Email: ${emailDisplay}; Service: ${reason} — then ask if everything sounds right. STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`
-            : `NOT BOOKED YET. Respond in the caller's language (English or Urdu). Read back these exact verified details ONCE — say each complete value first, then its spelling/digits: Patient: ${nameDisplay}; Phone: ${phoneDisplay}; Service: ${reason} — then ask if everything sounds right. STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`,
+            ? `NOT BOOKED YET. Respond in the caller's language (English or Urdu). Read back these exact verified details ONCE — for Name and Email say the complete value first then spell it; for Phone pronounce the digits ONCE ONLY (never repeat the phone number twice): Patient: ${nameDisplay}; Phone: ${phoneDisplay}; Email: ${emailDisplay}; Service: ${reason} — then ask if everything sounds right. STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`
+            : `NOT BOOKED YET. Respond in the caller's language (English or Urdu). Read back these exact verified details ONCE — for Name say the complete value first then spell it; for Phone pronounce the digits ONCE ONLY (never repeat the phone number twice): Patient: ${nameDisplay}; Phone: ${phoneDisplay}; Service: ${reason} — then ask if everything sounds right. STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`,
         };
       }
 

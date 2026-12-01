@@ -652,6 +652,7 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     )) as {
       success: boolean;
       error?: string;
+      message?: string;
       verifiedEmail?: string | null;
       spelledNameForReadback?: string | null;
       spelledPhoneForReadback?: string | null;
@@ -664,6 +665,8 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     expect(draft.spelledNameForReadback).toContain('B - I - L - A - A - L');
     expect(draft.spelledPhoneForReadback).toBe('0 - 3 - 0 - 0 - 5 - 5 - 5 - 0 - 1 - 9 - 9');
     expect(draft.spelledEmailForReadback).toContain('J - O - R - D - A - N');
+    expect(draft.message).toContain('Phone: 0 - 3 - 0 - 0 - 5 - 5 - 5 - 0 - 1 - 9 - 9;');
+    expect(draft.message).not.toContain('then digits:');
 
     // Caller confirms ONCE on next turn — even if LLM drops spelled* params and drifts back to
     // autocorrected spelling, Confirmed Draft Lock writes the exact confirmed values!
