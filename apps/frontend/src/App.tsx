@@ -13,6 +13,7 @@ import {
   History,
   LayoutDashboard,
   LogOut,
+  Menu,
   MessageSquare,
   Mic,
   MicOff,
@@ -163,7 +164,14 @@ export function App() {
   const initialAuth = readStoredAuth();
   const [token, setToken] = useState<string | null>(initialAuth.token);
   const [user, setUser] = useState<AuthUser | null>(initialAuth.user);
-  const [section, setSection] = useState<Section>('overview');
+  const [section, setSection] = useState<Section>(() =>
+    typeof window !== 'undefined' && window.innerWidth <= 900 ? 'playground' : 'overview',
+  );
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const selectSection = useCallback((next: Section) => {
+    setSection(next);
+    setMobileNavOpen(false);
+  }, []);
   const [email, setEmail] = useState('admin@northstar.example');
   const [password, setPassword] = useState('NorthStarAdmin123!');
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -549,6 +557,10 @@ export function App() {
       sessionStorage.setItem('voxdesk_user', JSON.stringify(result.user));
       setToken(result.accessToken);
       setUser(result.user);
+      if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+        setSection('playground');
+      }
+      setMobileNavOpen(false);
     } catch (err) {
       setLoginError(err instanceof Error ? err.message : 'Login failed');
     }
@@ -740,7 +752,45 @@ export function App() {
 
   return (
     <div className="dashboard-shell">
-      <aside className="sidebar">
+      <div className="mobile-topbar">
+        <div className="mobile-topbar-brand">
+          <div className="brand-mark">
+            <Sparkles size={16} />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div
+              className="brand-title"
+              style={{
+                fontSize: 15,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {section === 'playground' ? (business?.name ?? 'VoxDesk AI') : sectionTitleMap[section]}
+            </div>
+            <div className="brand-sub" style={{ fontSize: 11 }}>
+              VoxDesk AI
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="mobile-menu-btn"
+          aria-label="Open navigation menu"
+          aria-expanded={mobileNavOpen}
+          onClick={() => setMobileNavOpen(true)}
+        >
+          <Menu size={20} />
+        </button>
+      </div>
+
+      <div
+        className={`mobile-drawer-backdrop ${mobileNavOpen ? 'open' : ''}`}
+        onClick={() => setMobileNavOpen(false)}
+      />
+
+      <aside className={`sidebar ${mobileNavOpen ? 'mobile-open' : ''}`}>
         <div className="brand">
           <div className="brand-mark">
             <Sparkles size={18} />
@@ -749,39 +799,47 @@ export function App() {
             <div className="brand-title">VoxDesk AI</div>
             <div className="brand-sub">Voice Calling Platform</div>
           </div>
+          <button
+            type="button"
+            className="mobile-drawer-close"
+            aria-label="Close navigation menu"
+            onClick={() => setMobileNavOpen(false)}
+          >
+            <X size={18} />
+          </button>
         </div>
 
         <div className="nav-group-label">Workspace</div>
         <button
           className={`nav-btn ${section === 'overview' ? 'active' : ''}`}
-          onClick={() => setSection('overview')}
+          onClick={() => selectSection('overview')}
         >
           <LayoutDashboard size={16} /> Dashboard
         </button>
         <button
           className={`nav-btn ${section === 'agents' ? 'active' : ''}`}
-          onClick={() => setSection('agents')}
+          onClick={() => selectSection('agents')}
         >
           <Bot size={16} /> Voice Agents
           <span className="nav-count">2</span>
         </button>
         <button
           className={`nav-btn ${section === 'appointments' ? 'active' : ''}`}
-          onClick={() => setSection('appointments')}
+          onClick={() => selectSection('appointments')}
         >
           <Calendar size={16} /> Appointments
           <span className="nav-count">{appointments.length}</span>
         </button>
         <button
           className={`nav-btn ${section === 'leads' ? 'active' : ''}`}
-          onClick={() => setSection('leads')}
+          onClick={() => selectSection('leads')}
         >
           <UserCheck size={16} /> Leads & Contacts
           <span className="nav-count">{leads.length}</span>
         </button>
         <button
           className={`nav-btn ${section === 'knowledge' ? 'active' : ''}`}
-          onClick={() => setSection('knowledge')}
+          onClick={() => selectSection('knowledge')}
         >
           <BookOpen size={16} /> Knowledge Base
         </button>
@@ -789,27 +847,27 @@ export function App() {
         <div className="nav-group-label">Runtime</div>
         <button
           className={`nav-btn ${section === 'playground' ? 'active' : ''}`}
-          onClick={() => setSection('playground')}
+          onClick={() => selectSection('playground')}
         >
           <AudioLines size={16} /> Voice Playground
         </button>
         <button
           className={`nav-btn ${section === 'outbound' ? 'active' : ''}`}
-          onClick={() => setSection('outbound')}
+          onClick={() => selectSection('outbound')}
         >
           <PhoneOutgoing size={16} /> Outbound Campaigns
           <span className="nav-count">{activeCampaignsCount}</span>
         </button>
         <button
           className={`nav-btn ${section === 'calls' ? 'active' : ''}`}
-          onClick={() => setSection('calls')}
+          onClick={() => selectSection('calls')}
         >
           <History size={16} /> Call Logs & Replay
           <span className="nav-count">{calls.length}</span>
         </button>
         <button
           className={`nav-btn ${section === 'analytics' ? 'active' : ''}`}
-          onClick={() => setSection('analytics')}
+          onClick={() => selectSection('analytics')}
         >
           <BarChart3 size={16} /> Voice Analytics
         </button>
@@ -817,19 +875,19 @@ export function App() {
         <div className="nav-group-label">Governance</div>
         <button
           className={`nav-btn ${section === 'channels' ? 'active' : ''}`}
-          onClick={() => setSection('channels')}
+          onClick={() => selectSection('channels')}
         >
           <MessageSquare size={16} /> Channel Activation
         </button>
         <button
           className={`nav-btn ${section === 'policies' ? 'active' : ''}`}
-          onClick={() => setSection('policies')}
+          onClick={() => selectSection('policies')}
         >
           <ShieldCheck size={16} /> Policies & Guardrails
         </button>
         <button
           className={`nav-btn ${section === 'team' ? 'active' : ''}`}
-          onClick={() => setSection('team')}
+          onClick={() => selectSection('team')}
         >
           <Users size={16} /> Team & Permissions
         </button>
@@ -864,14 +922,20 @@ export function App() {
               </div>
             </div>
           </div>
-          <button className="nav-btn" onClick={handleLogout}>
+          <button
+            className="nav-btn"
+            onClick={() => {
+              setMobileNavOpen(false);
+              handleLogout();
+            }}
+          >
             <LogOut size={16} /> Sign Out
           </button>
         </div>
       </aside>
 
-      <main className="main">
-        <header className="topbar">
+      <main className={`main ${section === 'playground' ? 'main-playground' : ''}`}>
+        <header className={`topbar ${section === 'playground' ? 'topbar-hide-mobile' : ''}`}>
           <div>
             <h1 className="topbar-title">{sectionTitleMap[section]}</h1>
             <div className="muted" style={{ marginTop: 4 }}>
