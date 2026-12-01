@@ -97,7 +97,7 @@ export function CallDetailDrawer({
                 </span>
               </div>
               <div className="status-line-row">
-                <span>Patient</span>
+                <span>Customer</span>
                 <strong>{linkedAppt.customerName}</strong>
               </div>
               <div className="status-line-row">
@@ -111,7 +111,7 @@ export function CallDetailDrawer({
                 </div>
               )}
               <div className="status-line-row">
-                <span>Clinic Location</span>
+                <span>Location / Service Address</span>
                 <span>{linkedAppt.address || '—'}</span>
               </div>
               <div className="status-line-row">

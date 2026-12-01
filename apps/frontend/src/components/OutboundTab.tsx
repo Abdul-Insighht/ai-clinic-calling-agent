@@ -63,7 +63,7 @@ export function OutboundTab({
           <div>
             <h3>Launch New Outbound Campaign</h3>
             <div className="muted">
-              Schedule AI reminder calls, patient follow-ups, or missed-call callbacks
+              Schedule AI reminder calls, customer follow-ups, or missed-call callbacks
             </div>
           </div>
           <span className="badge badge-ok">PostgreSQL Synced</span>
@@ -76,7 +76,7 @@ export function OutboundTab({
               style={{ marginBottom: 0 }}
               value={newCampaignName}
               onChange={(e) => onChangeName(e.target.value)}
-              placeholder="e.g. Tomorrow Clinic Appointment Reminders"
+              placeholder="e.g. Tomorrow Appointment Reminders"
               required
             />
           </div>
@@ -91,7 +91,7 @@ export function OutboundTab({
               <option value="Appointment Reminder">Appointment Reminder</option>
               <option value="Lead Follow-up">Lead Follow-up</option>
               <option value="Missed Call Callback">Missed Call Callback</option>
-              <option value="Patient Feedback">Patient Feedback</option>
+              <option value="Customer Feedback">Customer Feedback</option>
             </select>
           </div>
           <div>

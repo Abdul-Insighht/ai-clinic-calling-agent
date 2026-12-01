@@ -81,13 +81,13 @@ const DEFAULT_CHANNEL_SETTINGS: ChannelSettings = {
   autoWhatsappConfirm: true,
   autoWhatsappReminder: true,
   whatsappTemplate:
-    'Hi {{patient_name}}, your appointment ({{booking_code}}) with {{business_name}} at {{clinic_location}} is confirmed for {{date}} at {{time}}. Call anytime with {{booking_code}} to check, update, reschedule, or cancel.',
+    'Hi {{customer_name}}, your appointment ({{booking_code}}) with {{business_name}} at {{location}} is confirmed for {{date}} at {{time}}. Call anytime with {{booking_code}} to check, update, reschedule, or cancel.',
 };
 
 const DEFAULT_CAMPAIGNS: OutboundCampaign[] = [
   {
     id: 'cmp-reminders',
-    name: '24-Hour Clinic Appointment Reminders',
+    name: '24-Hour Appointment Reminders',
     type: 'Appointment Reminder',
     status: 'active',
     totalTargets: 28,
@@ -95,11 +95,11 @@ const DEFAULT_CAMPAIGNS: OutboundCampaign[] = [
     connectedRate: 86,
     scheduleWindow: 'Daily · 09:00 AM – 06:00 PM',
     scriptPreview:
-      'Hi, this is Sarah from CareFirst Medical Clinic calling to confirm your upcoming appointment tomorrow. Does that time still work for you?',
+      'Hi, this is Sarah calling to confirm your upcoming appointment tomorrow. Does that time still work for you?',
   },
   {
     id: 'cmp-leads',
-    name: 'New Patient Inquiry Follow-Up',
+    name: 'New Customer Inquiry Follow-Up',
     type: 'Lead Follow-up',
     status: 'active',
     totalTargets: 15,
@@ -107,11 +107,11 @@ const DEFAULT_CAMPAIGNS: OutboundCampaign[] = [
     connectedRate: 74,
     scheduleWindow: 'Instant · Within 2 mins of inquiry',
     scriptPreview:
-      'Hi, thanks for reaching out to CareFirst Medical Clinic! I am calling to answer your questions and find a convenient appointment slot.',
+      'Hi, thanks for reaching out to our team! I am calling to answer your questions and find a convenient appointment slot.',
   },
   {
     id: 'cmp-missed',
-    name: 'After-Hours Missed Clinic Call Recovery',
+    name: 'After-Hours Missed Call Recovery',
     type: 'Missed Call Callback',
     status: 'paused',
     totalTargets: 12,
@@ -119,7 +119,7 @@ const DEFAULT_CAMPAIGNS: OutboundCampaign[] = [
     connectedRate: 92,
     scheduleWindow: 'Next Business Day · 09:00 AM',
     scriptPreview:
-      'Hello! We saw we missed your call to CareFirst Medical Clinic earlier and wanted to follow up right away to help you schedule.',
+      'Hello! We saw we missed your call earlier and wanted to follow up right away to help you schedule.',
   },
 ];
 
@@ -512,10 +512,10 @@ export function App() {
     };
     const header = [
       'Booking ID',
-      'Patient',
+      'Customer',
       'Email',
       'Phone',
-      'Clinic Location',
+      'Location / Address',
       'Scheduled Time',
       'Reason',
       'Status',
@@ -543,7 +543,7 @@ export function App() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `carefirst-appointments-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `voxdesk-appointments-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -699,9 +699,9 @@ export function App() {
     );
   }
 
-  const clinicBrandPrefix = (business?.name?.split(' ')[0] || 'CareFirst').trim();
+  const brandPrefix = (business?.name?.split(' ')[0] || 'VoxDesk').trim();
   const formatDisplayName = (name: string) =>
-    name.replace(/^NorthStar\b/i, clinicBrandPrefix);
+    name.replace(/^NorthStar\b/i, brandPrefix);
   const displayUserName = formatDisplayName(user.fullName);
 
   const initials = displayUserName
@@ -1173,7 +1173,7 @@ export function App() {
                     <thead>
                       <tr>
                         <th>Booking ID</th>
-                        <th>Patient</th>
+                        <th>Customer</th>
                         <th>Phone</th>
                         <th>Date & Time</th>
                         <th>Reason</th>
@@ -1663,7 +1663,7 @@ export function App() {
                         type="text"
                         value={apptSearch}
                         onChange={(e) => setApptSearch(e.target.value)}
-                        placeholder="Search BK001, patient, or phone..."
+                        placeholder="Search BK001, customer, or phone..."
                         style={{ maxWidth: 220 }}
                       />
                       <select
@@ -1704,9 +1704,9 @@ export function App() {
                         <thead>
                           <tr>
                             <th>Booking ID</th>
-                            <th>Patient</th>
+                            <th>Customer</th>
                             <th>Phone</th>
-                            <th>Clinic Location</th>
+                            <th>Location / Address</th>
                             <th>Scheduled Time</th>
                             <th>Reason</th>
                             <th>Status</th>
@@ -1848,7 +1848,7 @@ export function App() {
                 <table>
                   <thead>
                     <tr>
-                      <th>Patient</th>
+                      <th>Customer</th>
                       <th>Phone</th>
                       <th>Location</th>
                       <th>Preferred Time</th>
@@ -2147,7 +2147,7 @@ export function App() {
                       handleAddService();
                     }
                   }}
-                  placeholder="Add new clinic service (e.g. ECG & Heart Screening)"
+                  placeholder="Add new service (e.g. Standard Consultation or Repair)"
                 />
                 <button
                   type="button"
