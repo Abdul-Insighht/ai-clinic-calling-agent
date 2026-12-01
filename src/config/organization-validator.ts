@@ -87,10 +87,17 @@ export const CAPABILITY_REGISTRY: Record<string, PlatformCapability> = {
     category: 'routing',
     status: 'implemented',
     toolName: 'requestHumanTransfer',
-    description: 'Log human escalation/transfer request and hand off or save details for staff.',
+    description:
+      'Log a human transfer/callback request in PostgreSQL for staff follow-up (does NOT execute live SIP call transfer).',
   },
 
   // --- Explicitly Unavailable Future Enterprise Capabilities ---
+  liveCallTransfer: {
+    id: 'liveCallTransfer',
+    category: 'routing',
+    status: 'not_implemented',
+    description: 'Execute live SIP/telephony call transfer directly to a human agent phone number.',
+  },
   createSupportTicket: {
     id: 'createSupportTicket',
     category: 'support',
@@ -281,6 +288,29 @@ export function validateOrganizationConfig(raw: unknown): OrganizationValidation
   }
 
   // --- Level 3: Configuration & Cross-Reference Validation ---
+  const checkDuplicateIds = (items: Array<{ id: string }> | undefined, sectionName: string) => {
+    if (!items) return;
+    const seen = new Set<string>();
+    for (const [idx, item] of items.entries()) {
+      const normalized = item.id.trim().toLowerCase();
+      if (seen.has(normalized)) {
+        errors.push({
+          level: 'configuration',
+          severity: 'error',
+          path: `${sectionName}[${idx}].id`,
+          code: 'DUPLICATE_ID',
+          message: `Duplicate id "${item.id}" found in ${sectionName}. IDs must be unique.`,
+        });
+      }
+      seen.add(normalized);
+    }
+  };
+
+  checkDuplicateIds(spec.offerings, 'offerings');
+  checkDuplicateIds(spec.workflows, 'workflows');
+  checkDuplicateIds(spec.departments, 'departments');
+  checkDuplicateIds(spec.routingRules, 'routingRules');
+
   const departmentMap = new Map((spec.departments ?? []).map((d) => [d.id, d]));
   const workflowMap = new Map((spec.workflows ?? []).map((w) => [w.id, w]));
 
@@ -357,19 +387,28 @@ export function validateOrganizationConfig(raw: unknown): OrganizationValidation
     }
   }
 
-  // 3.5 Privacy & Consent completeness
-  if (
-    spec.privacyAndConsent?.recordingEnabled &&
-    spec.privacyAndConsent.consentAnnouncementRequired &&
-    !spec.privacyAndConsent.consentMessage?.trim()
-  ) {
-    errors.push({
+  // 3.5 Privacy & Consent completeness + honest enforcement warning
+  if (spec.privacyAndConsent?.recordingEnabled) {
+    if (
+      spec.privacyAndConsent.consentAnnouncementRequired &&
+      !spec.privacyAndConsent.consentMessage?.trim()
+    ) {
+      errors.push({
+        level: 'configuration',
+        severity: 'error',
+        path: 'privacyAndConsent.consentMessage',
+        code: 'MISSING_CONSENT_MESSAGE',
+        message:
+          'privacyAndConsent.consentMessage is required when recordingEnabled and consentAnnouncementRequired are both true.',
+      });
+    }
+    warnings.push({
       level: 'configuration',
-      severity: 'error',
-      path: 'privacyAndConsent.consentMessage',
-      code: 'MISSING_CONSENT_MESSAGE',
+      severity: 'warning',
+      path: 'privacyAndConsent',
+      code: 'RECORDING_ENFORCEMENT_NOT_VERIFIED',
       message:
-        'privacyAndConsent.consentMessage is required when recordingEnabled and consentAnnouncementRequired are both true.',
+        'Recording consent and retention policies must be enforced at the telephony/recording infrastructure layer, not solely via prompt instructions.',
     });
   }
 

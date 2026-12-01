@@ -525,4 +525,96 @@ describe('Universal Single-Tenant Organization Configuration', () => {
       expect.arrayContaining(['UNKNOWN_DEPARTMENT_REF', 'MISSING_CONSENT_MESSAGE']),
     );
   });
+
+  it('enforces honest liveCallTransfer capability, duplicate ID checks, support-only orgs, and feature-flagged v2.0 compiler', () => {
+    // 1) Honest capability registry
+    expect(CAPABILITY_REGISTRY.requestHumanTransfer?.description).toContain(
+      'does NOT execute live SIP call transfer',
+    );
+    expect(CAPABILITY_REGISTRY.liveCallTransfer?.status).toBe('not_implemented');
+
+    // 2) Support-only / general-reception organization with zero services & zero offerings passes
+    const supportOnlyReport = validateOrganizationConfig({
+      schemaVersion: '2.0',
+      organization: {
+        name: 'Civic Helpdesk & General Reception',
+        type: 'general_reception',
+        description: 'Central enquiry, callback intake, and general caller assistance desk.',
+        location: 'Karachi, Pakistan',
+        timezone: 'Asia/Karachi',
+        serviceAreas: ['Karachi'],
+      },
+      businessHours: {
+        monday: '9 AM to 5 PM',
+        tuesday: '9 AM to 5 PM',
+        wednesday: '9 AM to 5 PM',
+        thursday: '9 AM to 5 PM',
+        friday: '9 AM to 5 PM',
+        saturday: 'Closed',
+        sunday: 'Closed',
+      },
+      services: [],
+      serviceRequests: {
+        enabled: true,
+        allowedTypes: ['general_enquiry'],
+        requiredCapabilities: ['captureLead'],
+      },
+      customerInfo: {
+        callerLabel: 'Caller',
+        locationLabel: 'Office',
+        bookingUnit: 'Enquiry',
+        fulfillmentMode: 'virtual',
+        askCallerAddress: false,
+      },
+      escalationRules: {
+        emergencyPolicy: 'Instruct callers facing immediate physical danger to contact local emergency services.',
+        pricingPolicy: 'This is a free public information and reception desk.',
+      },
+      aiInstructions: {
+        assistantName: 'Sarah',
+        voice: 'Aoede',
+        languages: ['English', 'Urdu'],
+        defaultLanguage: 'English',
+      },
+    });
+    expect(supportOnlyReport.valid).toBe(true);
+
+    // 3) Duplicate IDs rejected + recording consent warning + feature-flagged v2.0 compiler
+    const templateRaw = JSON.parse(
+      readFileSync(resolve(process.cwd(), 'config/organization.template.json'), 'utf8'),
+    ) as Record<string, unknown>;
+    const templateReport = validateOrganizationConfig(templateRaw);
+    expect(templateReport.valid).toBe(true);
+    expect(templateReport.warnings.map((w) => w.code)).toContain(
+      'RECORDING_ENFORCEMENT_NOT_VERIFIED',
+    );
+    if (!templateReport.spec) return;
+
+    const dupReport = validateOrganizationConfig({
+      ...templateRaw,
+      departments: [
+        ...(templateReport.spec.departments ?? []),
+        templateReport.spec.departments![0]!,
+      ],
+    });
+    expect(dupReport.valid).toBe(false);
+    expect(dupReport.errors.map((e) => e.code)).toContain('DUPLICATE_ID');
+
+    // Feature flag OFF (default) preserves v1.0 prompt without v2.0 blocks
+    const defaultCompiled = compileOrganizationPrompt(templateReport.spec, {
+      enableV2PromptSections: false,
+    });
+    expect(defaultCompiled).not.toContain('OFFERINGS CATALOG:');
+    expect(defaultCompiled).not.toContain('CONFIGURED WORKFLOWS:');
+
+    // Feature flag ON additively compiles offerings, workflows, and departments
+    const v2Compiled = compileOrganizationPrompt(templateReport.spec, {
+      enableV2PromptSections: true,
+    });
+    expect(v2Compiled).toContain('OFFERINGS CATALOG:');
+    expect(v2Compiled).toContain('Enterprise Product & Solution Package');
+    expect(v2Compiled).toContain('CONFIGURED WORKFLOWS:');
+    expect(v2Compiled).toContain('Offering-Independent Sales & Quote Intake');
+    expect(v2Compiled).toContain('DEPARTMENTS:');
+  });
 });

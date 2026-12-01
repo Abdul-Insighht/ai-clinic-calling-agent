@@ -320,11 +320,15 @@ export const organizationSpecSchema = z
   .superRefine((data, ctx) => {
     const activeServices = data.services.filter((s) => s.isActive);
     const activeOfferings = (data.offerings ?? []).filter((o) => o.isActive);
-    if (activeServices.length === 0 && activeOfferings.length === 0) {
+    const hasSupportOrWorkflows =
+      Boolean(data.serviceRequests?.enabled) ||
+      (data.workflows ?? []).some((w) => w.enabled);
+    if (activeServices.length === 0 && activeOfferings.length === 0 && !hasSupportOrWorkflows) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['services'],
-        message: 'At least one active service or offering must be configured',
+        message:
+          'At least one active service, offering, enabled workflow, or enabled serviceRequests section must be configured',
       });
     }
   });
@@ -349,11 +353,26 @@ export function parseOrganizationSpec(raw: unknown):
     return `${path}: ${issue.message}`;
   });
   if (raw && typeof raw === 'object') {
-    const obj = raw as { services?: unknown; offerings?: unknown };
+    const obj = raw as {
+      services?: unknown;
+      offerings?: unknown;
+      workflows?: unknown;
+      serviceRequests?: { enabled?: unknown };
+    };
     const hasServices = Array.isArray(obj.services) && obj.services.length > 0;
     const hasOfferings = Array.isArray(obj.offerings) && obj.offerings.length > 0;
-    if (!hasServices && !hasOfferings && !errors.some((e) => e.startsWith('services'))) {
-      errors.push('services: At least one active service or offering must be configured');
+    const hasWorkflows = Array.isArray(obj.workflows) && obj.workflows.length > 0;
+    const hasServiceRequests = Boolean(obj.serviceRequests?.enabled);
+    if (
+      !hasServices &&
+      !hasOfferings &&
+      !hasWorkflows &&
+      !hasServiceRequests &&
+      !errors.some((e) => e.startsWith('services'))
+    ) {
+      errors.push(
+        'services: At least one active service, offering, enabled workflow, or enabled serviceRequests section must be configured',
+      );
     }
   }
   return { success: false, errors };

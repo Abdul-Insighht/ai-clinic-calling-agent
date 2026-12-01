@@ -21,14 +21,28 @@ export function compileNotificationLabels(spec: OrganizationSpec): CompiledNotif
   };
 }
 
+export type CompilePromptOptions = {
+  /**
+   * Feature flag for additive v2.0 prompt sections (offerings, workflows, departments).
+   * Defaults to process.env.ENABLE_ORG_V2_PROMPT === 'true' (off by default to preserve
+   * exact existing v1.0 appointment prompt behavior until live call tests pass).
+   */
+  enableV2PromptSections?: boolean;
+};
+
 /**
  * Compiles a complete, domain-agnostic system prompt from any validated OrganizationSpec
  * by layering universal sections (terminology, languages, FAQs, staff, payment methods,
  * after-hours rules, and service rules) cleanly on top of buildReceptionistPrompt.
  */
-export function compileOrganizationPrompt(spec: OrganizationSpec): string {
+export function compileOrganizationPrompt(
+  spec: OrganizationSpec,
+  options: CompilePromptOptions = {},
+): string {
   const basePrompt = buildReceptionistPrompt(toBusinessProfile(spec));
   const extraSections: string[] = [];
+  const enableV2 =
+    options.enableV2PromptSections ?? process.env.ENABLE_ORG_V2_PROMPT === 'true';
 
   extraSections.push(
     `UNIVERSAL ORGANIZATION CONFIGURATION (${spec.organization.type.toUpperCase()}):\n` +
@@ -93,6 +107,36 @@ export function compileOrganizationPrompt(spec: OrganizationSpec): string {
     extraSections.push(
       `PROHIBITED CLAIMS:\n${spec.aiInstructions.prohibitedClaims.map((p) => `- ${p}`).join('\n')}`,
     );
+  }
+
+  // Additive v2.0 sections (gated behind enableV2PromptSections / ENABLE_ORG_V2_PROMPT)
+  if (enableV2) {
+    const activeOfferings = (spec.offerings ?? []).filter((o) => o.isActive);
+    if (activeOfferings.length > 0) {
+      const offeringLines = activeOfferings.map((o) => {
+        const parts: string[] = [`${o.name} [${o.type}, action: ${o.fulfillmentAction}]`];
+        if (o.priceDisplay) parts.push(`Price: ${o.priceDisplay}`);
+        if (o.eligibility) parts.push(`Eligibility: ${o.eligibility}`);
+        if (o.salesQuestions.length > 0) parts.push(`Ask: ${o.salesQuestions.join('; ')}`);
+        return `- ${parts.join(' | ')}`;
+      });
+      extraSections.push(`OFFERINGS CATALOG:\n${offeringLines.join('\n')}`);
+    }
+
+    const enabledWorkflows = (spec.workflows ?? []).filter((w) => w.enabled);
+    if (enabledWorkflows.length > 0) {
+      const wfLines = enabledWorkflows.map(
+        (w) => `- ${w.name} (${w.type}): ${w.steps.join(' -> ')}`,
+      );
+      extraSections.push(`CONFIGURED WORKFLOWS:\n${wfLines.join('\n')}`);
+    }
+
+    if (spec.departments && spec.departments.length > 0) {
+      const deptLines = spec.departments.map(
+        (d) => `- ${d.name}${d.description ? `: ${d.description}` : ''}`,
+      );
+      extraSections.push(`DEPARTMENTS:\n${deptLines.join('\n')}`);
+    }
   }
 
   return `${basePrompt}\n\n${extraSections.join('\n\n')}`.trim();
