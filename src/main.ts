@@ -87,8 +87,9 @@ export default defineAgent({
         temperature: runtimeConfig.gemini.temperature,
         realtimeInputConfig: {
           automaticActivityDetection: {
-            silenceDurationMs: 450,
-            prefixPaddingMs: 120,
+            silenceDurationMs: 650,
+            prefixPaddingMs: 180,
+            startOfSpeechSensitivity: 'START_SENSITIVITY_LOW' as never,
           },
         },
       }),
@@ -96,8 +97,8 @@ export default defineAgent({
         turnDetection: 'realtime_llm',
         endpointing: {
           mode: 'fixed',
-          minDelay: 200,
-          maxDelay: 700,
+          minDelay: 250,
+          maxDelay: 800,
         },
       },
     });
@@ -157,7 +158,7 @@ export default defineAgent({
         } catch {
           // Ignore if session already started speaking
         }
-      }, 2500);
+      }, 5500);
     });
 
     session.on(voice.AgentSessionEventTypes.AgentStateChanged, (ev) => {
@@ -212,8 +213,8 @@ export default defineAgent({
         noiseCancellation: BackgroundVoiceCancellation(),
       },
       outputOptions: {
-        // Larger 3s audio ring buffer so bursty Gemini speech never drops or skips frames
-        queueSizeMs: 3000,
+        // Generous 5s audio ring buffer so bursty Gemini audio chunks never underrun or chop on browser or SIP telephony
+        queueSizeMs: 5000,
       },
       agent: createReceptionistAgent({
         context: sessionContext,

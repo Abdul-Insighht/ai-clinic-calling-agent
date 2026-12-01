@@ -38,6 +38,10 @@ export function LiveCallWidget({ authToken, businessName, receptionistName }: Pr
       const room = new Room({
         adaptiveStream: true,
         dynacast: true,
+        publishDefaults: {
+          dtx: false,
+          red: true,
+        },
       });
 
       room.on(RoomEvent.TrackSubscribed, (track) => {
@@ -45,6 +49,7 @@ export function LiveCallWidget({ authToken, businessName, receptionistName }: Pr
           const element = track.attach();
           element.autoplay = true;
           audioContainerRef.current.appendChild(element);
+          void element.play().catch(() => {});
           setAgentJoined(true);
         }
       });
@@ -64,6 +69,7 @@ export function LiveCallWidget({ authToken, businessName, receptionistName }: Pr
       });
 
       await room.connect(session.livekitUrl, session.token);
+      await room.startAudio().catch(() => {});
       await room.localParticipant.setMicrophoneEnabled(true, {
         echoCancellation: true,
         noiseSuppression: true,
