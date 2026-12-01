@@ -94,7 +94,7 @@ function buildConfirmationText(payload: BookingWhatsAppPayload): string {
     `*Date:* ${dateDisplay}`,
     `*Time:* ${timeDisplay}`,
     `*Phone Number:* ${booking.phoneE164}`,
-    `*${locationLabel}:* ${businessLocation || 'Main Medical Plaza, City Center'}`,
+    `*${locationLabel}:* ${booking.address?.trim() || businessLocation || 'Main Medical Plaza, City Center'}`,
     '',
     `Need to check, reschedule, update, or cancel? Call ${businessName} and mention Booking ID *${shortRef}*.`,
   ].join('\n');

@@ -71,4 +71,5 @@ export type BusinessContext = {
   businessId: string;
   callId?: string;
   userTurnCount?: number;
+  askCallerAddress?: boolean;
 };

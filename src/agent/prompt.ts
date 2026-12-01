@@ -36,6 +36,17 @@ export function buildReceptionistPrompt(business: BusinessProfile): string {
     const lower = lang.trim().toLowerCase();
     return lower === 'urdu' || lower === 'ur';
   });
+  const askCallerAddress = Boolean(
+    business.organizationSpec?.customerInfo.askCallerAddress ||
+      business.organizationSpec?.customerInfo.fulfillmentMode === 'on_site' ||
+      business.organizationSpec?.customerInfo.requiredFields.includes('address'),
+  );
+  const addressTurnLine = askCallerAddress
+    ? `\n  - Turn D (REQUIRED FOR ON-SITE SERVICE): Ask ONLY their full service/home address ("What is the full street address and city where our technician should visit?"). Stop and wait.`
+    : '';
+  const step3FieldsLabel = askCallerAddress
+    ? 'name, phone, email, and service address'
+    : 'name, phone, and email';
 
   const languagePolicySection = supportsUrdu
     ? `2. BILINGUAL LANGUAGE POLICY (ENGLISH & PAKISTANI URDU)
@@ -92,8 +103,8 @@ ${languagePolicySection}
 - Step 2: ONLY AFTER the caller selects a slot, collect missing details in SEPARATE turns (STRICTLY ONE question per reply — NEVER combine questions):
   - Turn A: Ask ONLY their name: "May I have your name, please?" (never say "phone name"). Stop and wait.
   - Turn B: Ask ONLY their phone/WhatsApp number: "What is the best phone or WhatsApp number for your booking confirmation?" Stop and wait.
-  - Turn C (ALWAYS ASK): Ask ONLY their email ("What email should I send your confirmation to?"). Stop and wait; skip only if declined.
-- Step 3 (SINGLE CONFIRMATION): Once you have name, phone, and email, immediately call bookAppointment(callerConfirmedDetails: false, plus spelled* params verbatim for ANY detail spelled by the caller) BEFORE reading back. Read back the exact verified details ONCE, ask "Does everything sound right?", wait for yes, then call bookAppointment(callerConfirmedDetails: true). Never confirm twice or say "you're booked" before success: true.
+  - Turn C (ALWAYS ASK): Ask ONLY their email ("What email should I send your confirmation to?"). Stop and wait; skip only if declined.${addressTurnLine}
+- Step 3 (SINGLE CONFIRMATION): Once you have ${step3FieldsLabel}, immediately call bookAppointment(callerConfirmedDetails: false, plus spelled* params verbatim for ANY detail spelled by the caller) BEFORE reading back. Read back the exact verified details ONCE, ask "Does everything sound right?", wait for yes, then call bookAppointment(callerConfirmedDetails: true). Never confirm twice or say "you're booked" before success: true.
 - Step 4 (BY BK001): Verify Booking ID + name/phone, then use getAppointmentDetails, rescheduleAppointment, or cancelAppointment. For updates, collect ALL edits first ("Anything else?"), call updateAppointment(callerConfirmedDetails: false, plus spelled* params verbatim for any spelled detail), read back ONCE, then after yes call updateAppointment(callerConfirmedDetails: true) ONCE.
 - If booking fails, call getAvailableAppointments again before offering new times.
 

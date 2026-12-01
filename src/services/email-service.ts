@@ -71,7 +71,8 @@ function buildConfirmationEmail(payload: BookingEmailPayload): {
     isCancelled,
     isRescheduled,
   } = payload;
-  const clinicLocation = businessLocation || 'Main Medical Plaza, City Center';
+  const customerAddress = booking.address?.trim() || null;
+  const displayLocation = customerAddress || businessLocation || 'Main Medical Plaza, City Center';
   const tz = booking.timezone || 'Asia/Karachi';
   const startLocal = DateTime.fromISO(booking.startsAt, { zone: 'utc' }).setZone(tz);
   const endLocal = DateTime.fromISO(booking.endsAt, { zone: 'utc' }).setZone(tz);
@@ -117,7 +118,7 @@ function buildConfirmationEmail(payload: BookingEmailPayload): {
     `Date: ${dateDisplay}`,
     `Time: ${timeDisplay}`,
     `Phone: ${booking.phoneE164}`,
-    `${locationLabel}: ${clinicLocation}`,
+    `${locationLabel}: ${displayLocation}`,
     '',
     `Need to check, reschedule, update, or cancel? Call ${businessName} and mention Booking ID ${shortRef}.`,
   ].join('\n');
@@ -164,7 +165,7 @@ function buildConfirmationEmail(payload: BookingEmailPayload): {
           </tr>
           <tr>
             <td style="padding:11px 14px;color:#94a3b8;font-size:13px;">${escapeHtml(locationLabel)}</td>
-            <td style="padding:11px 14px;color:#eef2ff;font-size:13px;">${escapeHtml(clinicLocation)}</td>
+            <td style="padding:11px 14px;color:#eef2ff;font-size:13px;">${escapeHtml(displayLocation)}</td>
           </tr>
         </table>
         <p style="margin:18px 0 0;font-size:12.5px;color:#94a3b8;">

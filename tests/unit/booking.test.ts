@@ -737,4 +737,69 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     expect(updateConfirmed.customerName).toBe('Tariq Bilaal Khan');
     expect(updateConfirmed.customerEmail).toBe('samirfarooq@example.com');
   });
+
+  it('enforces ADDRESS_REQUIRED and includes Service Address in readback when askCallerAddress is true', async () => {
+    const businessService = new BusinessService(new InMemoryBusinessRepository([demoBusiness]));
+    const appointmentRepository = new InMemoryAppointmentRepository();
+    const availability = new AvailabilityService({
+      businessService,
+      appointmentRepository,
+      calendarAdapter: new NoopCalendarAdapter(),
+    });
+    const bookingService = new BookingService({
+      businessService,
+      appointmentRepository,
+      calendarAdapter: new NoopCalendarAdapter(),
+    });
+
+    const slots = await availability.getAvailableSlots(northstarContext, {
+      requestedDay: 'Monday',
+      now: DateTime.now().setZone(demoBusiness.timezone),
+    });
+    const chosen = slots.availableSlots[0]!;
+
+    const onSiteCtx = {
+      businessId: NORTHSTAR_BUSINESS_ID,
+      callId: 'call-onsite-1',
+      userTurnCount: 3,
+      askCallerAddress: true,
+    };
+    const bookTool = createBookAppointmentTool(onSiteCtx, bookingService);
+
+    // Missing address on an on-site service -> blocked with ADDRESS_REQUIRED
+    const missingAddress = (await bookTool.execute(
+      {
+        slotId: chosen.slotId,
+        customerName: 'Samir Farooq',
+        phone: '03005550199',
+        customerEmail: 'samir@example.com',
+        reason: 'Heating Repair',
+        callerConfirmedDetails: false,
+      },
+      {} as never,
+    )) as { success: boolean; error?: string };
+
+    expect(missingAddress.success).toBe(false);
+    expect(missingAddress.error).toBe('ADDRESS_REQUIRED');
+
+    // With customer home address -> readback includes Service Address
+    const draftWithAddress = (await bookTool.execute(
+      {
+        slotId: chosen.slotId,
+        customerName: 'Samir Farooq',
+        phone: '03005550199',
+        customerEmail: 'samir@example.com',
+        address: '1204 Oak Ridge Dr, Austin, TX 78704',
+        reason: 'Heating Repair',
+        callerConfirmedDetails: false,
+      },
+      {} as never,
+    )) as { success: boolean; error?: string; message?: string };
+
+    expect(draftWithAddress.success).toBe(false);
+    expect(draftWithAddress.error).toBe('CONFIRMATION_REQUIRED');
+    expect(draftWithAddress.message).toContain(
+      'Service Address: 1204 Oak Ridge Dr, Austin, TX 78704',
+    );
+  });
 });

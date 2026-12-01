@@ -148,6 +148,21 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
         };
       }
 
+      // Code-level Address Guard for on-site / field-service organizations (askCallerAddress: true)
+      if (isLiveVoiceSession && context.askCallerAddress && !finalVerified.address) {
+        logger.warn('appointment.booking.address_required', {
+          businessId: context.businessId,
+          slotId,
+          userTurnCount: context.userTurnCount ?? null,
+        });
+        return {
+          success: false,
+          error: 'ADDRESS_REQUIRED',
+          message:
+            'NOT BOOKED YET. This is an on-site service. In the caller\'s language (English or Urdu), ask ONLY for their full service/home address (street address and city) where the technician should visit. Wait for their reply before calling bookAppointment again with address.',
+        };
+      }
+
       // Confirmed Draft Lock: if the caller just confirmed our draft in a new turn and the LLM
       // dropped a spelled* parameter and drifted slightly (<= 2 chars), lock to the exact confirmed draft values.
       let draftMatchesAndCallerReplied = false;
@@ -213,6 +228,9 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
           finalVerified.customerEmail && spelledEmailForReadback
             ? `${finalVerified.customerEmail} (then spell: "${spelledEmailForReadback}")`
             : null;
+        const addressSegment = finalVerified.address
+          ? `; Service Address: ${finalVerified.address}`
+          : '';
 
         return {
           success: false,
@@ -223,8 +241,8 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
           spelledPhoneForReadback: gateway.readback.spelledPhoneForReadback,
           spelledEmailForReadback,
           message: emailDisplay
-            ? `NOT BOOKED YET. Respond in the caller's language (English or Urdu). Read back these exact verified details ONCE — for Name and Email say the complete value first then spell it; for Phone pronounce the digits ONCE ONLY (never repeat the phone number twice): Patient: ${nameDisplay}; Phone: ${phoneDisplay}; Email: ${emailDisplay}; Service: ${reason} — then ask if everything sounds right. STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`
-            : `NOT BOOKED YET. Respond in the caller's language (English or Urdu). Read back these exact verified details ONCE — for Name say the complete value first then spell it; for Phone pronounce the digits ONCE ONLY (never repeat the phone number twice): Patient: ${nameDisplay}; Phone: ${phoneDisplay}; Service: ${reason} — then ask if everything sounds right. STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`,
+            ? `NOT BOOKED YET. Respond in the caller's language (English or Urdu). Read back these exact verified details ONCE — for Name and Email say the complete value first then spell it; for Phone pronounce the digits ONCE ONLY (never repeat the phone number twice): Patient: ${nameDisplay}; Phone: ${phoneDisplay}; Email: ${emailDisplay}${addressSegment}; Service: ${reason} — then ask if everything sounds right. STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`
+            : `NOT BOOKED YET. Respond in the caller's language (English or Urdu). Read back these exact verified details ONCE — for Name say the complete value first then spell it; for Phone pronounce the digits ONCE ONLY (never repeat the phone number twice): Patient: ${nameDisplay}; Phone: ${phoneDisplay}${addressSegment}; Service: ${reason} — then ask if everything sounds right. STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`,
         };
       }
 
