@@ -5,23 +5,16 @@ import {
   compileNotificationLabels,
   summarizeOrganizationSpec,
 } from '../src/config/organization-compiler.ts';
+import { validateOrganizationConfig } from '../src/config/organization-validator.ts';
 import { closeDbPool, getDbPool, withTransaction } from '../src/db/client.ts';
 import { NORTHSTAR_BUSINESS_ID } from '../src/db/seed.ts';
-import { type OrganizationSpec, parseOrganizationSpec } from '../src/models/organization-spec.ts';
+import type { OrganizationSpec } from '../src/models/organization-spec.ts';
 
-function loadSpecFromPath(filePath: string): OrganizationSpec {
+function loadAndValidateSpec(filePath: string) {
   const absPath = resolve(process.cwd(), filePath);
   const rawText = readFileSync(absPath, 'utf8');
   const rawJson = JSON.parse(rawText) as unknown;
-  const parsed = parseOrganizationSpec(rawJson);
-  if (!parsed.success) {
-    console.error(`❌ Organization config validation failed for ${filePath}:`);
-    for (const err of parsed.errors) {
-      console.error(`  - ${err}`);
-    }
-    process.exit(1);
-  }
-  return parsed.data;
+  return validateOrganizationConfig(rawJson);
 }
 
 const DAY_INDEX_MAP: Record<string, number> = {
@@ -163,15 +156,52 @@ async function main() {
   const filePath =
     maybePath && !maybePath.startsWith('--') ? maybePath : 'config/organization.json';
 
-  const spec = loadSpecFromPath(filePath);
+  const report = loadAndValidateSpec(filePath);
 
   if (command === 'validate') {
-    console.log(`✅ Valid OrganizationSpec (${filePath}):`);
-    console.log(`   Organization : ${spec.organization.name} (${spec.organization.type})`);
-    console.log(`   Active Svcs  : ${spec.services.filter((s) => s.isActive).length}`);
-    console.log(`   Terminology  : ${spec.customerInfo.callerLabel} / ${spec.customerInfo.locationLabel} (${spec.customerInfo.fulfillmentMode})`);
+    console.log(`🔎 3-Level Validation Report (${filePath}):`);
+    console.log(`   Level 1 (Schema)        : ${report.schemaValid ? '✅ PASS' : '❌ FAIL'}`);
+    console.log(`   Level 2 (Capabilities)  : ${report.capabilityValid ? '✅ PASS' : '❌ FAIL'}`);
+    console.log(`   Level 3 (Configuration) : ${report.configValid ? '✅ PASS' : '❌ FAIL'}`);
+    if (report.spec) {
+      const activeSvcs = report.spec.services.filter((s) => s.isActive).length;
+      const activeOfferings = (report.spec.offerings ?? []).filter((o) => o.isActive).length;
+      console.log(
+        `   Organization            : ${report.spec.organization.name} (${report.spec.organization.type}, v${report.spec.schemaVersion})`,
+      );
+      console.log(`   Active Catalog          : ${activeSvcs} services, ${activeOfferings} offerings`);
+      console.log(
+        `   Terminology             : ${report.spec.customerInfo.callerLabel} / ${report.spec.customerInfo.locationLabel} (${report.spec.customerInfo.fulfillmentMode})`,
+      );
+      if (report.implementedCapabilitiesUsed.length > 0) {
+        console.log(`   Capabilities Used       : ${report.implementedCapabilitiesUsed.join(', ')}`);
+      }
+    }
+    if (report.warnings.length > 0) {
+      console.log('\n⚠️  Warnings:');
+      for (const w of report.warnings) {
+        console.log(`   - [${w.level}/${w.code}] ${w.path}: ${w.message}`);
+      }
+    }
+    if (!report.valid) {
+      console.error('\n❌ Validation Errors:');
+      for (const e of report.errors) {
+        console.error(`   - [${e.level}/${e.code}] ${e.path}: ${e.message}`);
+      }
+      process.exit(1);
+    }
+    console.log('\n✅ Organization config passed all 3 validation levels.');
     return;
   }
+
+  if (!report.valid || !report.spec) {
+    console.error(`❌ Organization config validation failed for ${filePath}:`);
+    for (const e of report.errors) {
+      console.error(`  - [${e.level}/${e.code}] ${e.path}: ${e.message}`);
+    }
+    process.exit(1);
+  }
+  const spec = report.spec;
 
   if (command === 'preview') {
     console.log(`📋 Preview for ${filePath}:`);

@@ -1,15 +1,15 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "2.0",
   "organization": {
-    "name": "Your Organization Name",
-    "type": "general_service",
-    "description": "Concise 1-2 sentence overview of your organization and core services.",
-    "location": "Main Street Address, City",
-    "timezone": "Asia/Karachi",
-    "contactPhone": "+923001234567",
-    "contactEmail": "info@example.com",
-    "website": "",
-    "serviceAreas": ["Main Branch", "Downtown Area"]
+    "name": "Example Enterprise Solutions",
+    "type": "enterprise",
+    "description": "Replace with a concise 1-2 sentence overview of your company, products, services, or solutions.",
+    "location": "100 Main Street, Suite 200, City, Country",
+    "timezone": "America/Chicago",
+    "contactPhone": "",
+    "contactEmail": "",
+    "website": "https://example.com",
+    "serviceAreas": ["Primary Region", "Nationwide / Remote"]
   },
   "businessHours": {
     "monday": "9 AM to 6 PM",
@@ -17,32 +17,137 @@
     "wednesday": "9 AM to 6 PM",
     "thursday": "9 AM to 6 PM",
     "friday": "9 AM to 6 PM",
-    "saturday": "9 AM to 2 PM",
+    "saturday": "Closed",
     "sunday": "Closed",
     "holidays": [],
-    "afterHoursBehavior": "book_next_available"
+    "afterHoursBehavior": "capture_callback_lead"
   },
-  "services": [
+  "services": [],
+  "offerings": [
     {
-      "id": "svc_primary",
-      "name": "Primary Consultation or Service",
-      "description": "Brief description of what this service includes.",
-      "category": "General",
-      "bookingType": "appointment",
-      "durationMinutes": 60,
-      "priceDisplay": "Confirmed by our team upon evaluation",
+      "id": "off_primary_consultation",
+      "name": "Initial Discovery & Consultation",
+      "type": "consultation",
+      "description": "30-60 minute discovery call to understand client needs and recommend the right product, service, or package.",
+      "category": "Sales & Advisory",
+      "priceDisplay": "Complimentary initial discovery call",
+      "pricingModel": "fixed",
+      "currency": "USD",
       "isActive": true,
-      "intakeQuestions": [
-        "What specific need or request brings you to us today?"
-      ],
-      "requiredCallerFields": ["fullName", "phone", "email"],
-      "rules": {
-        "eligibility": "Open to all new and returning callers",
-        "requirements": [],
-        "restrictions": []
-      }
+      "durationMinutes": 60,
+      "availabilityNotes": "Monday through Friday during business hours",
+      "eligibility": "Open to new and existing business clients",
+      "features": ["Needs assessment", "Solution recommendation", "Timeline overview"],
+      "customerRequirements": ["Company or caller name", "Primary objective"],
+      "salesQuestions": ["What product, service, or challenge can we help you with today?"],
+      "qualificationCriteria": ["Clear project or purchase need"],
+      "fulfillmentAction": "booking",
+      "departmentId": "dept_sales",
+      "workflowId": "wf_sales_booking",
+      "requiredCapabilities": ["getBusinessInformation", "getAvailableAppointments", "bookAppointment"]
+    },
+    {
+      "id": "off_enterprise_solution",
+      "name": "Enterprise Product & Solution Package",
+      "type": "solution",
+      "description": "Customizable product, subscription, or service package tailored to client requirements.",
+      "category": "Solutions",
+      "priceDisplay": "Custom quotation prepared by sales team",
+      "pricingModel": "quote_only",
+      "currency": "USD",
+      "isActive": true,
+      "features": ["Tailored scope", "Dedicated account onboarding"],
+      "customerRequirements": ["Estimated volume or team size", "Target timeline"],
+      "salesQuestions": ["Roughly what volume, seats, or scope are you looking for?"],
+      "qualificationCriteria": ["Confirmed business contact details"],
+      "fulfillmentAction": "quotation",
+      "departmentId": "dept_sales",
+      "workflowId": "wf_sales_enquiry",
+      "requiredCapabilities": ["getBusinessInformation", "captureLead"]
     }
   ],
+  "departments": [
+    {
+      "id": "dept_reception",
+      "name": "Main Reception",
+      "description": "General enquiries, scheduling, and caller routing.",
+      "transferPhone": "+1-555-010-0001",
+      "email": "reception@example.com",
+      "isDefault": true,
+      "handlesWorkflows": ["wf_sales_booking"]
+    },
+    {
+      "id": "dept_sales",
+      "name": "Sales & Quotations",
+      "description": "Product enquiries, enterprise packages, and formal quotes.",
+      "transferPhone": "+1-555-010-0002",
+      "email": "sales@example.com",
+      "isDefault": false,
+      "handlesWorkflows": ["wf_sales_enquiry", "wf_sales_booking"]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "wf_sales_booking",
+      "name": "Discovery & Appointment Booking",
+      "type": "appointment_booking",
+      "description": "Understand caller needs, check availability, confirm verified details once, and book.",
+      "enabled": true,
+      "steps": [
+        "Identify caller requirement and matching offering",
+        "Check live availability",
+        "Collect verified caller details",
+        "Confirm once and finalize booking"
+      ],
+      "requiredCapabilities": ["getAvailableAppointments", "bookAppointment"],
+      "requiredCallerFields": ["fullName", "phone", "email"],
+      "defaultDepartmentId": "dept_reception",
+      "allowedOfferingTypes": ["consultation", "service"]
+    },
+    {
+      "id": "wf_sales_enquiry",
+      "name": "Offering-Independent Sales & Quote Intake",
+      "type": "sales_enquiry",
+      "description": "Qualify product, package, subscription, or enterprise solution enquiries and capture a structured lead.",
+      "enabled": true,
+      "steps": [
+        "Identify caller requirement and relevant offering",
+        "Ask qualification questions and share approved pricing info",
+        "Capture contact details and requirements for sales follow-up"
+      ],
+      "requiredCapabilities": ["getBusinessInformation", "captureLead", "requestHumanTransfer"],
+      "requiredCallerFields": ["fullName", "phone", "email"],
+      "defaultDepartmentId": "dept_sales",
+      "allowedOfferingTypes": ["product", "package", "subscription", "solution", "contract"]
+    }
+  ],
+  "routingRules": [
+    {
+      "id": "route_sales_specialist",
+      "name": "Transfer Enterprise Quote Requests to Sales",
+      "triggerCondition": "Caller requests custom enterprise pricing or asks to speak with sales",
+      "targetDepartmentId": "dept_sales",
+      "action": "transfer_human",
+      "priority": 10
+    }
+  ],
+  "privacyAndConsent": {
+    "recordingEnabled": true,
+    "consentAnnouncementRequired": true,
+    "consentMessage": "Please note this call may be recorded for quality and training purposes.",
+    "retentionDays": 90,
+    "piiRedactionEnabled": true,
+    "complianceFrameworks": [],
+    "restrictedDataTopics": ["Full credit card numbers", "Passwords or account PINs"]
+  },
+  "serviceRequests": {
+    "enabled": true,
+    "allowedTypes": ["quote", "general_enquiry"],
+    "defaultPriority": "normal",
+    "requiredFields": ["fullName", "phone", "reason"],
+    "requiredCapabilities": ["captureLead"],
+    "slaResponseNote": "Our team reviews new enquiries within one business day."
+  },
   "staff": [],
   "availability": {
     "defaultDurationMinutes": 60,
@@ -59,28 +164,25 @@
   },
   "faqs": [
     {
-      "question": "Where are you located?",
-      "answer": "We are located at Main Street Address, City.",
-      "category": "location"
+      "question": "How can I request a formal quote?",
+      "answer": "Share your requirements and contact details with our receptionist, and our sales team will prepare a tailored quotation.",
+      "category": "sales"
     }
   ],
   "customerInfo": {
     "callerLabel": "Client",
-    "locationLabel": "Location",
-    "bookingUnit": "Appointment",
-    "fulfillmentMode": "in_person",
+    "locationLabel": "Office Location",
+    "bookingUnit": "Consultation",
+    "fulfillmentMode": "hybrid",
     "askCallerAddress": false,
     "requiredFields": ["fullName", "phone", "email"]
   },
   "escalationRules": {
-    "emergencyPolicy": "For urgent or unsafe situations, instruct the caller to contact local emergency services or our front desk immediately.",
-    "pricingPolicy": "Do not invent prices. Share only configured prices or state that final fees are confirmed by our team.",
-    "humanTransferTriggers": [
-      "Caller explicitly requests a human representative",
-      "Billing dispute or complaint"
-    ],
-    "transferPhone": "",
-    "acceptedPaymentMethods": ["Cash", "Card", "Bank Transfer"]
+    "emergencyPolicy": "For urgent safety or critical service outages, escalate immediately to the designated on-call team or instruct the caller to contact emergency services if safety is at risk.",
+    "pricingPolicy": "Share only verified published pricing and approved package details. Never invent custom discounts or unverified quotes.",
+    "humanTransferTriggers": ["Caller requests to speak with a human representative"],
+    "transferPhone": "+1-555-010-0001",
+    "acceptedPaymentMethods": ["Credit Card", "Bank Transfer", "Invoice"]
   },
   "communication": {
     "emailConfirmation": true,
@@ -89,13 +191,13 @@
   },
   "aiInstructions": {
     "assistantName": "Sarah",
-    "voice": "Puck",
+    "voice": "Aoede",
     "tone": "warm, concise, and professional",
     "languages": ["English"],
     "defaultLanguage": "English",
-    "greeting": "Thank you for calling Your Organization Name! This is Sarah, how can I help you today?",
+    "greeting": "Thank you for calling Example Enterprise Solutions! This is Sarah, how can I help you today?",
     "prohibitedClaims": [
-      "Never invent unlisted services, unverified prices, or unauthorized guarantees."
+      "Never invent unverified pricing, delivery dates, or contractual guarantees."
     ]
   }
 }
