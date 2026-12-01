@@ -1591,7 +1591,8 @@ tbody tr:last-child td {
 
 .mobile-topbar,
 .mobile-drawer-backdrop,
-.mobile-drawer-close {
+.mobile-drawer-close,
+.mobile-only-launcher {
   display: none;
 }
 
@@ -1733,5 +1734,12 @@ tbody tr:last-child td {
   .table-wrap {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+  }
+
+  .mobile-only-launcher {
+    display: flex;
+    bottom: 16px;
+    right: 16px;
+    z-index: 45;
   }
 }

@@ -307,9 +307,9 @@ export function FloatingVoiceOrb({
     <>
       <div ref={audioContainerRef} style={{ display: 'none' }} />
 
-      {/* Show floating bottom-right orb only when NOT already on Voice Playground */}
-      {!inPlayground && status === 'idle' && (
-        <div className="floating-orb-launcher">
+      {/* Show floating bottom-right orb on all non-playground tabs, and also on mobile playground */}
+      {status === 'idle' && (
+        <div className={`floating-orb-launcher ${inPlayground ? 'mobile-only-launcher' : ''}`}>
           {error && <div className="floating-orb-error">{error}</div>}
           <button
             className="floating-orb-fab"
