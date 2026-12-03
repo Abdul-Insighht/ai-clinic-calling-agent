@@ -576,5 +576,10 @@ export function isMinorSpellingDrift(confirmedValue?: string, incomingValue?: st
     return levenshteinDistance(aLocal, bLocal) <= 2;
   }
 
-  return levenshteinDistance(a, b) <= 2;
+  // Normalize commas/punctuation/extra spaces so formatted addresses match spelled drafts
+  const normA = a.replace(/[,.;:/-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const normB = b.replace(/[,.;:/-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (normA === normB) return true;
+
+  return levenshteinDistance(normA, normB) <= 2;
 }

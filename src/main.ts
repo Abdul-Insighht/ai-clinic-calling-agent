@@ -85,6 +85,14 @@ export default defineAgent({
         model,
         voice: voiceName,
         temperature: runtimeConfig.gemini.temperature,
+        // Use synchronous BLOCKING tool calls (matching Gemini 3.1 / AI Studio Fast Mode) so
+        // Gemini waits for real tool results before speaking — prevents half-sentence cutoffs
+        // and premature confirmations before DB/email/WhatsApp succeed.
+        toolBehavior: 'BLOCKING' as NonNullable<
+          NonNullable<
+            ConstructorParameters<typeof google.beta.realtime.RealtimeModel>[0]
+          >['toolBehavior']
+        >,
         realtimeInputConfig: {
           automaticActivityDetection: {
             silenceDurationMs: 650,

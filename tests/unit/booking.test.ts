@@ -802,4 +802,74 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
       'Service Address: 1204 Oak Ridge Dr, Austin, TX 78704',
     );
   });
+
+  it('allows confirmed address updates when comma formatting differs from spelled draft', async () => {
+    const businessService = new BusinessService(new InMemoryBusinessRepository([demoBusiness]));
+    const appointmentRepository = new InMemoryAppointmentRepository();
+    const availability = new AvailabilityService({
+      businessService,
+      appointmentRepository,
+      calendarAdapter: new NoopCalendarAdapter(),
+    });
+    const bookingService = new BookingService({
+      businessService,
+      appointmentRepository,
+      calendarAdapter: new NoopCalendarAdapter(),
+    });
+
+    const slots = await availability.getAvailableSlots(northstarContext, {
+      requestedDay: 'Monday',
+      now,
+    });
+    const booked = await bookingService.bookAppointment(northstarContext, {
+      slotId: slots.availableSlots[0]!.slotId,
+      customerName: 'Hafiz Abdul Rehman',
+      phone: '03283121702',
+      customerEmail: 'hafizrehman3321@gmail.com',
+      address: 'Old Address, Gujranwala',
+      reason: 'AC Repair & Diagnostic',
+      idempotencyKey: 'comma-addr-test:1',
+      nowIso: now.toUTC().toISO()!,
+    });
+    expect(booked.success).toBe(true);
+    if (!booked.success) return;
+
+    const liveCtx = {
+      businessId: NORTHSTAR_BUSINESS_ID,
+      callId: 'call-comma-addr',
+      userTurnCount: 10,
+    };
+    const updateTool = createUpdateAppointmentTool(liveCtx, bookingService);
+
+    // Step 1: Draft with spelledAddressLetters (gateway strips commas from spelled reconstruction)
+    const draft = (await updateTool.execute(
+      {
+        bookingId: booked.booking.bookingCode ?? booked.booking.id,
+        verificationHint: 'Hafiz Abdul Rehman',
+        address: 'Ratta Bajwa, Hamza Town, State Government Boys High School, Gujranwala, Pakistan',
+        spelledAddressLetters:
+          'R-A-T-T-A B-A-J-W-A, H-A-M-Z-A T-O-W-N, S-T-A-T-E G-O-V-E-R-N-M-E-N-T B-O-Y-S H-I-G-H S-C-H-O-O-L, G-U-J-R-A-N-W-A-L-A, P-A-K-I-S-T-A-N',
+        callerConfirmedDetails: false,
+      },
+      {} as never,
+    )) as { success: boolean; error?: string };
+    expect(draft.success).toBe(false);
+    expect(draft.error).toBe('CONFIRMATION_REQUIRED');
+
+    // Step 2: Caller confirms in next turn; model sends comma-formatted address without repeating spelledAddressLetters
+    liveCtx.userTurnCount = 11;
+    const confirmed = (await updateTool.execute(
+      {
+        bookingId: booked.booking.bookingCode ?? booked.booking.id,
+        verificationHint: 'Hafiz Abdul Rehman',
+        address: 'Ratta Bajwa, Hamza Town, State Government Boys High School, Gujranwala, Pakistan',
+        callerConfirmedDetails: true,
+      },
+      {} as never,
+    )) as { success: boolean; address?: string | null };
+
+    expect(confirmed.success).toBe(true);
+    expect(confirmed.address).toContain('Ratta Bajwa');
+    expect(confirmed.address).toContain('Gujranwala');
+  });
 });
