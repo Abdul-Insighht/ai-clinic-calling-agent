@@ -27,6 +27,7 @@ import {
 import { type CalendarAdapter, GoogleCalendarAdapter } from '../services/google-calendar-adapter.ts';
 import { LeadService } from '../services/lead-service.ts';
 import { getPerformanceMetrics, recordToolMetric } from '../services/metrics-service.ts';
+import { listGemini4Voices } from '../services/voice-catalog.ts';
 import { NORTHSTAR_BUSINESS_ID } from '../db/seed.ts';
 import {
   type AuthClaims,
@@ -280,6 +281,19 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
         });
       },
     );
+
+    protectedRoutes.get('/api/v1/voices', async (req) => {
+      const query = (req.query ?? {}) as Record<string, string | undefined>;
+      const limit = query.limit ? Number.parseInt(query.limit, 10) : 120;
+      return listGemini4Voices({
+        q: query.q,
+        useCase: query.useCase,
+        gender: query.gender,
+        pitch: query.pitch,
+        curatedOnly: query.curatedOnly === 'true',
+        limit: Number.isFinite(limit) ? limit : 120,
+      });
+    });
 
     protectedRoutes.get('/api/v1/business', async (req) => {
       const context = getBusinessContext(req);

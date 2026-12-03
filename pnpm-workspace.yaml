@@ -7,3 +7,7 @@ allowBuilds:
   '@livekit/local-inference': true
   protobufjs: true
   sharp: true
+
+minimumReleaseAgeExclude:
+  - '@livekit/agents-plugin-google@1.11.1'
+  - '@livekit/agents@1.11.1'

@@ -46,6 +46,7 @@ import {
 } from './components/FloatingVoiceOrb';
 import { OutboundTab } from './components/OutboundTab';
 import { RescheduleModal } from './components/RescheduleModal';
+import { FALLBACK_CURATED_VOICES, VoicePicker } from './components/VoicePicker';
 import {
   api,
   type AuthUser,
@@ -122,8 +123,6 @@ const DEFAULT_CAMPAIGNS: OutboundCampaign[] = [
       'Hello! We saw we missed your call earlier and wanted to follow up right away to help you schedule.',
   },
 ];
-
-const VOICE_OPTIONS = ['Puck', 'Aoede', 'Charon', 'Fenrir', 'Kore'];
 
 function formatDateTime(iso: string, timeZone?: string): string {
   try {
@@ -1327,22 +1326,16 @@ export function App() {
                       }
                     />
                   </div>
-                  <div>
-                    <label className="field-label">Voice Profile</label>
-                    <select
-                      className="select"
-                      value={profileForm.aiVoice}
-                      disabled={!canEdit}
-                      onChange={(e) => setProfileForm({ ...profileForm, aiVoice: e.target.value })}
-                    >
-                      {VOICE_OPTIONS.map((v) => (
-                        <option key={v} value={v}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
                 </div>
+
+                {token && (
+                  <VoicePicker
+                    token={token}
+                    value={profileForm.aiVoice}
+                    disabled={!canEdit}
+                    onChange={(voiceId) => setProfileForm({ ...profileForm, aiVoice: voiceId })}
+                  />
+                )}
               </form>
             )}
           </>
@@ -1418,17 +1411,30 @@ export function App() {
               <label className="field-label">Voice</label>
               <select
                 className="select"
-                value={profileForm?.aiVoice ?? business?.aiVoice ?? 'Puck'}
+                value={profileForm?.aiVoice ?? business?.aiVoice ?? 'Aoede'}
                 disabled={!canEdit || !profileForm}
                 onChange={(e) =>
                   profileForm && setProfileForm({ ...profileForm, aiVoice: e.target.value })
                 }
               >
-                {VOICE_OPTIONS.map((voice) => (
-                  <option key={voice} value={voice}>
-                    {voice} (Gemini Native)
-                  </option>
-                ))}
+                {(() => {
+                  const currentVoice = profileForm?.aiVoice ?? business?.aiVoice ?? 'Aoede';
+                  const hasCurrent = FALLBACK_CURATED_VOICES.some(
+                    (v) => v.id.toLowerCase() === currentVoice.toLowerCase(),
+                  );
+                  return (
+                    <>
+                      {!hasCurrent && (
+                        <option value={currentVoice}>{currentVoice} (Gemini 4 Live)</option>
+                      )}
+                      {FALLBACK_CURATED_VOICES.map((voice) => (
+                        <option key={voice.id} value={voice.id}>
+                          {voice.displayName} · {voice.useCase} ({voice.gender})
+                        </option>
+                      ))}
+                    </>
+                  );
+                })()}
               </select>
 
               <label className="field-label">Microphone</label>

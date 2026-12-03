@@ -97,6 +97,24 @@ export type ChannelSettings = {
   whatsappTemplate: string;
 };
 
+export type VoiceCatalogItem = {
+  id: string;
+  displayName: string;
+  useCase: string;
+  gender: 'female' | 'male' | 'neutral';
+  pitch: 'low' | 'medium' | 'high';
+  description: string;
+  languageCode: string;
+  curated: boolean;
+  recommended?: boolean;
+};
+
+export type VoiceCatalogResponse = {
+  voices: VoiceCatalogItem[];
+  totalAvailable: number;
+  source: 'google_live' | 'curated_fallback';
+};
+
 export type OutboundCampaign = {
   id: string;
   name: string;
@@ -182,6 +200,20 @@ export const api = {
   getLeads: (token: string) => request<{ leads: LeadItem[] }>('/api/v1/leads', {}, token),
 
   getTeam: (token: string) => request<{ members: AuthUser[] }>('/api/v1/team', {}, token),
+
+  getVoices: (
+    token: string,
+    filters?: { q?: string; useCase?: string; gender?: string; pitch?: string; limit?: number },
+  ) => {
+    const params = new URLSearchParams();
+    if (filters?.q) params.set('q', filters.q);
+    if (filters?.useCase && filters.useCase !== 'all') params.set('useCase', filters.useCase);
+    if (filters?.gender && filters.gender !== 'all') params.set('gender', filters.gender);
+    if (filters?.pitch && filters.pitch !== 'all') params.set('pitch', filters.pitch);
+    if (filters?.limit) params.set('limit', String(filters.limit));
+    const qs = params.toString();
+    return request<VoiceCatalogResponse>(`/api/v1/voices${qs ? `?${qs}` : ''}`, {}, token);
+  },
 
   getPerformanceMetrics: (token: string) =>
     request<{ metrics: PerformanceMetrics }>('/api/v1/metrics/performance', {}, token),
