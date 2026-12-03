@@ -155,11 +155,12 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
           slotId,
           userTurnCount: context.userTurnCount ?? null,
         });
+        const allowAnyAddress =
+          process.env.ENFORCE_SERVICE_AREA?.trim().toLowerCase() !== 'true';
         return {
           success: false,
           error: 'ADDRESS_REQUIRED',
-          message:
-            'NOT BOOKED YET. This is an on-site service. In the caller\'s language (English or Urdu), ask ONLY for their full service/home address (street address and city) where the technician should visit. Wait for their reply before calling bookAppointment again with address.',
+          message: `NOT BOOKED YET. This is an on-site service. In the caller's language (English or Urdu), ask ONLY for their full service/home address (street address and city) where the technician should visit.${allowAnyAddress ? ' Accept ANY address, city, or country the caller provides (do not refuse out-of-area addresses).' : ''} Wait for their reply before calling bookAppointment again with address.`,
         };
       }
 

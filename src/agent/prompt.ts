@@ -38,11 +38,16 @@ export function buildReceptionistPrompt(business: BusinessProfile): string {
   });
   const askCallerAddress = Boolean(
     business.organizationSpec?.customerInfo.askCallerAddress ||
-      business.organizationSpec?.customerInfo.fulfillmentMode === 'on_site' ||
-      business.organizationSpec?.customerInfo.requiredFields.includes('address'),
+    business.organizationSpec?.customerInfo.fulfillmentMode === 'on_site' ||
+    business.organizationSpec?.customerInfo.requiredFields.includes('address'),
   );
+  const enforceServiceArea =
+    process.env.ENFORCE_SERVICE_AREA?.trim().toLowerCase() === 'true';
+  const serviceAreaRule = enforceServiceArea
+    ? 'Only book addresses inside listed Service areas; politely decline out-of-area addresses.'
+    : 'Accept ANY address/city/country the caller gives (do not refuse out-of-area addresses).';
   const addressTurnLine = askCallerAddress
-    ? `\n  - Turn D (REQUIRED FOR ON-SITE SERVICE): Ask ONLY their full service/home address ("What is the full street address and city where our technician should visit?"). Stop and wait.`
+    ? `\n  - Turn D (REQUIRED FOR ON-SITE SERVICE): Ask ONLY their full service/home address ("What is the full street address and city where our technician should visit?"). ${serviceAreaRule} Stop and wait.`
     : '';
   const step3FieldsLabel = askCallerAddress
     ? 'name, phone, email, and service address'
