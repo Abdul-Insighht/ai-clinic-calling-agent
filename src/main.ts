@@ -65,16 +65,16 @@ export default defineAgent({
       totalStartupMs: Math.round(performance.now() - startupStart),
     });
 
-    // Option B (Active) — Gemini 3.1 Flash Live Preview (Next-Gen Native Audio)
-    // Fallback model ID if ever needed: 'gemini-2.5-flash-native-audio-preview-12-2025'
-    const model = 'gemini-3.1-flash-live-preview';
+    // Option B (Active) — Gemini 4 Live (0.39s TTFA Native Audio)
+    // Rollback model IDs if ever needed: 'gemini-3.1-flash-live-preview' | 'gemini-3.8-live'
+    const model = 'gemini-4-live';
     const voiceName = business.aiVoice || runtimeConfig.gemini.voice;
 
     logger.info('agent.session.starting', {
       businessId: sessionContext.businessId,
       callId: sessionContext.callId ?? 'pending',
       roomName: resolvedRoomName,
-      pipeline: 'gemini_live_3_1',
+      pipeline: 'gemini_4_live',
       model,
       voice: voiceName,
       environment: runtimeConfig.nodeEnv,
