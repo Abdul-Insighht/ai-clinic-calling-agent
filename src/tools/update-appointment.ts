@@ -272,10 +272,12 @@ export function createUpdateAppointmentTool(
           durationMs,
         });
 
+        const updatedCode =
+          result.booking.bookingCode || `BK${result.booking.id.slice(0, 6).toUpperCase()}`;
+
         return {
           success: true,
-          bookingCode:
-            result.booking.bookingCode || `BK${result.booking.id.slice(0, 6).toUpperCase()}`,
+          bookingCode: updatedCode,
           bookingId: result.booking.id,
           customerName: result.booking.customerName,
           phone: result.booking.phoneE164,
@@ -283,7 +285,7 @@ export function createUpdateAppointmentTool(
           address: result.booking.address ?? null,
           reason: result.booking.reason,
           calendarUpdated: result.calendarUpdated,
-          message: result.message,
+          message: `${result.message} Immediately confirm to the caller in their language that booking ${updatedCode} has been updated and the updated confirmation has been sent, then ask if there is anything else you can help with.`,
         };
       } catch (error) {
         logger.error('appointment.update.error', {

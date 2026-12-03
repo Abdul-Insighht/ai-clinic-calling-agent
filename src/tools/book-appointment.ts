@@ -314,7 +314,7 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
           appointmentLabel: result.booking.label,
           start: result.booking.startsAt,
           end: result.booking.endsAt,
-          message: `${result.message} Share Booking ID ${bookingCode} with the caller (never read the raw UUID).`,
+          message: `${result.message} Immediately confirm to the caller in their language that their appointment is booked, share Booking ID ${bookingCode} (never read the raw UUID), and ask if there is anything else you can help with.`,
         };
       } catch (error) {
         logger.error('appointment.booking.error', {

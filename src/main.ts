@@ -89,7 +89,6 @@ export default defineAgent({
           automaticActivityDetection: {
             silenceDurationMs: 650,
             prefixPaddingMs: 180,
-            startOfSpeechSensitivity: 'START_SENSITIVITY_LOW' as never,
           },
         },
       }),
@@ -153,12 +152,12 @@ export default defineAgent({
         try {
           session.generateReply({
             instructions:
-              'The tool just returned its result. Immediately speak the clear answer or confirmation warmly in 1-2 short sentences and ask if they need anything else.',
+              'The tool just returned its result. Immediately speak the full answer, readback, or confirmation in the caller\'s language (English or Urdu) in 1-2 short sentences AND end with a clear follow-up question (such as "Does everything sound right?" or "Is there anything else I can help you with?").',
           });
         } catch {
           // Ignore if session already started speaking
         }
-      }, 5500);
+      }, 2200);
     });
 
     session.on(voice.AgentSessionEventTypes.AgentStateChanged, (ev) => {
