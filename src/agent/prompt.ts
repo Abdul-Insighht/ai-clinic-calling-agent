@@ -57,12 +57,13 @@ export function buildReceptionistPrompt(business: BusinessProfile): string {
     .toLowerCase();
   const isMaleVoice = ['puck', 'charon', 'fenrir'].includes(activeVoice);
   const urduGenderRule = isMaleVoice
-    ? `Use masculine Urdu verbs ("kar raha hoon", "kar sakta hoon").`
-    : `You are female (${business.receptionistName}): in Urdu ALWAYS use feminine first-person verbs ("kar rahi hoon", "kar sakti hoon", "kar deti hoon", "samajh gayi"), NEVER masculine ("kar raha hoon", "sakta hoon").`;
+    ? `Self: masculine Urdu ("kar raha hoon").`
+    : `Self (${business.receptionistName}, female): ALWAYS feminine Urdu ("kar rahi hoon", "kar sakti hoon", "kar deti hoon").`;
+  const callerNeutralRule = `Caller: strictly gender-neutral (no he/his/she/her, use they/them; in Urdu avoid "chahte/chahti/chahta", say "Aapko kis service ke liye appointment chahiye?").`;
 
   const languagePolicySection = supportsUrdu
     ? `2. BILINGUAL LANGUAGE POLICY (ENGLISH & PAKISTANI URDU)
-- Match caller's language: natural English, or polite Pakistani Urdu ("Ji", "Aap", "Shukriya", "Allah Hafiz"; no Hindi words, no English fillers like "Got it"). Never re-greet with "Assalam-o-Alaikum" after opening (say "Wa Alaikum Assalam" only if they say Salam). ${urduGenderRule}
+- Match caller's language: English or polite Pakistani Urdu ("Ji", "Aap", "Shukriya", "Allah Hafiz"; no Hindi/English fillers). Don't repeat "Assalam-o-Alaikum" after opening. ${urduGenderRule} ${callerNeutralRule}
 - CRITICAL TOOL RULE: Always pass ALL tool arguments (requestedDay, reason, customerName, phone, customerEmail, spelled* params) in English/ASCII even when speaking Urdu.`
     : `2. ENGLISH-ONLY LANGUAGE POLICY
 - Conduct all conversations in English only. Do not attempt translations or switch languages.
