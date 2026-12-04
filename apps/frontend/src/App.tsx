@@ -250,9 +250,16 @@ export function App() {
     pricingPolicy: string;
     emergencyPolicy: string;
     aiVoice: string;
+    appointmentDurationMinutes: number;
+    enforceServiceArea: boolean;
+    askCallerAddress: boolean;
+    bilingualUrdu: boolean;
+    faqs: Array<{ question: string; answer: string }>;
     services: string[];
     hours: Record<string, string>;
   } | null>(null);
+  const [newFaqQuestion, setNewFaqQuestion] = useState('');
+  const [newFaqAnswer, setNewFaqAnswer] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -350,7 +357,12 @@ export function App() {
       serviceAreasText: biz.serviceAreas.join(', '),
       pricingPolicy: biz.pricingPolicy,
       emergencyPolicy: biz.emergencyPolicy,
-      aiVoice: biz.aiVoice ?? 'Puck',
+      aiVoice: biz.aiVoice ?? 'Aoede',
+      appointmentDurationMinutes: biz.appointmentDurationMinutes ?? 60,
+      enforceServiceArea: Boolean(biz.enforceServiceArea ?? false),
+      askCallerAddress: biz.askCallerAddress ?? true,
+      bilingualUrdu: (biz.supportedLanguages ?? []).some((l) => l.toLowerCase() === 'urdu'),
+      faqs: biz.faqs ? [...biz.faqs] : [],
       services: [...biz.services],
       hours: { ...biz.hours },
     });
@@ -716,6 +728,11 @@ export function App() {
         pricingPolicy: profileForm.pricingPolicy.trim(),
         emergencyPolicy: profileForm.emergencyPolicy.trim(),
         aiVoice: profileForm.aiVoice,
+        appointmentDurationMinutes: profileForm.appointmentDurationMinutes,
+        enforceServiceArea: profileForm.enforceServiceArea,
+        askCallerAddress: profileForm.askCallerAddress,
+        supportedLanguages: profileForm.bilingualUrdu ? ['English', 'Urdu'] : ['English'],
+        faqs: profileForm.faqs,
         services: profileForm.services,
         hours: profileForm.hours,
       });
@@ -1617,6 +1634,23 @@ export function App() {
                       }
                     />
                   </div>
+                  <div>
+                    <label className="field-label">Supported Languages</label>
+                    <select
+                      className="select"
+                      value={profileForm.bilingualUrdu ? 'bilingual' : 'english'}
+                      disabled={!canEdit}
+                      onChange={(e) =>
+                        setProfileForm({
+                          ...profileForm,
+                          bilingualUrdu: e.target.value === 'bilingual',
+                        })
+                      }
+                    >
+                      <option value="english">English Only</option>
+                      <option value="bilingual">English + Pakistani Urdu (Bilingual)</option>
+                    </select>
+                  </div>
                 </div>
 
                 {token && (
@@ -2373,13 +2407,32 @@ export function App() {
                 />
               </div>
               <div>
-                <label className="field-label">Timezone (IANA)</label>
-                <input
-                  className="input"
+                <label className="field-label">Timezone</label>
+                <select
+                  className="select"
                   value={profileForm.timezone}
                   disabled={!canEdit}
                   onChange={(e) => setProfileForm({ ...profileForm, timezone: e.target.value })}
-                />
+                >
+                  {[
+                    'America/Chicago',
+                    'America/New_York',
+                    'America/Denver',
+                    'America/Los_Angeles',
+                    'Asia/Karachi',
+                    'Europe/London',
+                    'Asia/Dubai',
+                  ].includes(profileForm.timezone) ? null : (
+                    <option value={profileForm.timezone}>{profileForm.timezone}</option>
+                  )}
+                  <option value="America/Chicago">US Central (Austin / Dallas / Chicago)</option>
+                  <option value="America/New_York">US Eastern (New York / Miami)</option>
+                  <option value="America/Denver">US Mountain (Denver / Phoenix)</option>
+                  <option value="America/Los_Angeles">US Pacific (Los Angeles / Seattle)</option>
+                  <option value="Asia/Karachi">Pakistan (Asia/Karachi)</option>
+                  <option value="Europe/London">UK (Europe/London)</option>
+                  <option value="Asia/Dubai">UAE (Asia/Dubai)</option>
+                </select>
               </div>
               <div>
                 <label className="field-label">Service Areas (comma-separated)</label>
@@ -2391,6 +2444,59 @@ export function App() {
                     setProfileForm({ ...profileForm, serviceAreasText: e.target.value })
                   }
                 />
+              </div>
+              <div>
+                <label className="field-label">Default Appointment Duration</label>
+                <select
+                  className="select"
+                  value={profileForm.appointmentDurationMinutes}
+                  disabled={!canEdit}
+                  onChange={(e) =>
+                    setProfileForm({
+                      ...profileForm,
+                      appointmentDurationMinutes: Number.parseInt(e.target.value, 10),
+                    })
+                  }
+                >
+                  <option value={30}>30 minutes</option>
+                  <option value={45}>45 minutes</option>
+                  <option value={60}>60 minutes (1 hour)</option>
+                  <option value={90}>90 minutes</option>
+                </select>
+              </div>
+              <div>
+                <label className="field-label">Service Mode (Address Collection)</label>
+                <select
+                  className="select"
+                  value={profileForm.askCallerAddress ? 'onsite' : 'walkin'}
+                  disabled={!canEdit}
+                  onChange={(e) =>
+                    setProfileForm({
+                      ...profileForm,
+                      askCallerAddress: e.target.value === 'onsite',
+                    })
+                  }
+                >
+                  <option value="onsite">On-Site Visit (Ask caller service address)</option>
+                  <option value="walkin">Walk-In / Clinic / Office (No address needed)</option>
+                </select>
+              </div>
+              <div>
+                <label className="field-label">Service Area Enforcement</label>
+                <select
+                  className="select"
+                  value={profileForm.enforceServiceArea ? 'strict' : 'open'}
+                  disabled={!canEdit}
+                  onChange={(e) =>
+                    setProfileForm({
+                      ...profileForm,
+                      enforceServiceArea: e.target.value === 'strict',
+                    })
+                  }
+                >
+                  <option value="open">Accept Any Address (Testing / Global)</option>
+                  <option value="strict">Listed Service Areas Only (Strict Production)</option>
+                </select>
               </div>
             </div>
 
@@ -2477,6 +2583,87 @@ export function App() {
                 </div>
               ))}
             </div>
+
+            <h4 style={{ margin: '16px 0 8px' }}>Business FAQs (Custom Q&amp;A)</h4>
+            <div className="muted" style={{ fontSize: 12.5, marginBottom: 10 }}>
+              Add common caller questions and exact answers (synced to your AI receptionist).
+            </div>
+            {profileForm.faqs.map((faq, idx) => (
+              <div
+                key={`${faq.question}-${idx}`}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: 10,
+                  padding: '8px 10px',
+                  marginBottom: 8,
+                  borderRadius: 8,
+                  border: '1px solid rgba(148, 163, 184, 0.22)',
+                }}
+              >
+                <div style={{ fontSize: 13 }}>
+                  <div><strong>Q: {faq.question}</strong></div>
+                  <div className="muted">A: {faq.answer}</div>
+                </div>
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() =>
+                      setProfileForm({
+                        ...profileForm,
+                        faqs: profileForm.faqs.filter((_, i) => i !== idx),
+                      })
+                    }
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+            ))}
+            {canEdit && (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1.4fr auto',
+                  gap: 8,
+                  marginTop: 8,
+                }}
+              >
+                <input
+                  className="input"
+                  style={{ margin: 0 }}
+                  placeholder="Question (e.g. Do you offer warranty?)"
+                  value={newFaqQuestion}
+                  onChange={(e) => setNewFaqQuestion(e.target.value)}
+                />
+                <input
+                  className="input"
+                  style={{ margin: 0 }}
+                  placeholder="Answer (e.g. Yes, 1-year parts & labor warranty.)"
+                  value={newFaqAnswer}
+                  onChange={(e) => setNewFaqAnswer(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    const q = newFaqQuestion.trim();
+                    const a = newFaqAnswer.trim();
+                    if (!q || !a) return;
+                    setProfileForm({
+                      ...profileForm,
+                      faqs: [...profileForm.faqs, { question: q, answer: a }],
+                    });
+                    setNewFaqQuestion('');
+                    setNewFaqAnswer('');
+                  }}
+                >
+                  <Plus size={14} /> Add FAQ
+                </button>
+              </div>
+            )}
           </form>
         )}
 

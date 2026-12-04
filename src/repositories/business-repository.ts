@@ -69,11 +69,16 @@ export class PostgresBusinessRepository implements BusinessRepository {
         google_calendar_id: string | null;
         ai_voice: string;
         ai_model: string;
+        enforce_service_area?: boolean;
+        ask_caller_address?: boolean;
+        supported_languages?: string[] | null;
+        faqs_json?: Array<{ question: string; answer: string }> | null;
       }>(
         `
         SELECT id, name, receptionist_name, description, location, timezone,
                emergency_policy, pricing_policy, default_appointment_duration_minutes,
-               google_calendar_id, ai_voice, ai_model
+               google_calendar_id, ai_voice, ai_model,
+               enforce_service_area, ask_caller_address, supported_languages, faqs_json
         FROM businesses
         WHERE id = $1
         LIMIT 1
@@ -216,22 +221,41 @@ export class PostgresBusinessRepository implements BusinessRepository {
         }
       }
 
+      const dbLanguages = Array.isArray(row.supported_languages)
+        ? row.supported_languages.map((l) => String(l).trim()).filter(Boolean)
+        : [];
       const envLanguages = process.env.SUPPORTED_LANGUAGES
         ?.split(',')
         .map((l) => l.trim())
         .filter(Boolean);
       const supportedLanguages =
-        organizationSpec?.aiInstructions.languages ??
-        (envLanguages && envLanguages.length > 0
-          ? envLanguages
-          : row.timezone === 'Asia/Karachi'
-            ? ['English', 'Urdu']
-            : ['English']);
+        dbLanguages.length > 0
+          ? dbLanguages
+          : organizationSpec?.aiInstructions.languages ??
+            (envLanguages && envLanguages.length > 0
+              ? envLanguages
+              : row.timezone === 'Asia/Karachi'
+                ? ['English', 'Urdu']
+                : ['English']);
 
+      const dbAreas = areasResult.rows.map((item) => item.area_name);
       const resolvedServiceAreas =
-        organizationSpec && organizationSpec.organization.serviceAreas.length > 0
-          ? organizationSpec.organization.serviceAreas
-          : areasResult.rows.map((item) => item.area_name);
+        dbAreas.length > 0
+          ? dbAreas
+          : organizationSpec && organizationSpec.organization.serviceAreas.length > 0
+            ? organizationSpec.organization.serviceAreas
+            : [];
+
+      const faqs = Array.isArray(row.faqs_json)
+        ? row.faqs_json.filter(
+            (f) =>
+              f &&
+              typeof f.question === 'string' &&
+              typeof f.answer === 'string' &&
+              f.question.trim() &&
+              f.answer.trim(),
+          )
+        : [];
 
       return {
         id: row.id,
@@ -253,6 +277,13 @@ export class PostgresBusinessRepository implements BusinessRepository {
         aiVoice: row.ai_voice,
         aiModel: row.ai_model,
         supportedLanguages,
+        ...(typeof row.enforce_service_area === 'boolean'
+          ? { enforceServiceArea: row.enforce_service_area }
+          : {}),
+        ...(typeof row.ask_caller_address === 'boolean'
+          ? { askCallerAddress: row.ask_caller_address }
+          : {}),
+        ...(faqs.length > 0 ? { faqs } : {}),
         ...(organizationSpec ? { organizationSpec } : {}),
       };
     }, this.pool ?? getDbPool());

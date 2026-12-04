@@ -36,13 +36,18 @@ export function buildReceptionistPrompt(business: BusinessProfile): string {
     const lower = lang.trim().toLowerCase();
     return lower === 'urdu' || lower === 'ur';
   });
-  const askCallerAddress = Boolean(
-    business.organizationSpec?.customerInfo.askCallerAddress ||
-    business.organizationSpec?.customerInfo.fulfillmentMode === 'on_site' ||
-    business.organizationSpec?.customerInfo.requiredFields.includes('address'),
-  );
+  const askCallerAddress =
+    typeof business.askCallerAddress === 'boolean'
+      ? business.askCallerAddress
+      : Boolean(
+          business.organizationSpec?.customerInfo.askCallerAddress ||
+          business.organizationSpec?.customerInfo.fulfillmentMode === 'on_site' ||
+          business.organizationSpec?.customerInfo.requiredFields.includes('address'),
+        );
   const enforceServiceArea =
-    process.env.ENFORCE_SERVICE_AREA?.trim().toLowerCase() === 'true';
+    typeof business.enforceServiceArea === 'boolean'
+      ? business.enforceServiceArea
+      : process.env.ENFORCE_SERVICE_AREA?.trim().toLowerCase() === 'true';
   const serviceAreaRule = enforceServiceArea
     ? 'Only book addresses inside listed Service areas; politely decline out-of-area addresses.'
     : 'Accept ANY address/city/country the caller gives (do not refuse out-of-area addresses).';
@@ -126,7 +131,11 @@ ${languagePolicySection}
 - Services: ${business.services.join(', ')}
 - Hours: ${formatHours(business.hours)}
 - Use getBusinessInformation when you need to verify business details. Answer direct factual questions briefly.
-- Never fabricate details. Answer direct services and hours questions immediately from the list above.
+- Never fabricate details. Answer direct services and hours questions immediately from the list above.${
+    business.faqs && business.faqs.length > 0
+      ? `\n- Business FAQs:\n${business.faqs.map((f) => `  - Q: ${f.question} | A: ${f.answer}`).join('\n')}`
+      : ''
+  }
 
 5. TOOL USAGE RULES
 - Tools are the only authority for real actions. Never claim an action succeeded until tool returns success: true.

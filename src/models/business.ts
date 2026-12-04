@@ -43,6 +43,11 @@ export type ServiceGuidanceItem = {
   intakeQuestions: string[];
 };
 
+export type BusinessFaqItem = {
+  question: string;
+  answer: string;
+};
+
 export type BusinessProfile = {
   id?: string;
   name: string;
@@ -64,6 +69,9 @@ export type BusinessProfile = {
   aiVoice?: string;
   aiModel?: string;
   supportedLanguages?: string[];
+  enforceServiceArea?: boolean;
+  askCallerAddress?: boolean;
+  faqs?: BusinessFaqItem[];
   organizationSpec?: OrganizationSpec;
 };
 

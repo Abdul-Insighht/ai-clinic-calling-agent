@@ -509,6 +509,20 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
           emergencyPolicy: z.string().min(1).optional(),
           aiVoice: z.string().min(1).optional(),
           aiModel: z.string().min(1).optional(),
+          appointmentDurationMinutes: z.number().int().min(15).max(240).optional(),
+          enforceServiceArea: z.boolean().optional(),
+          askCallerAddress: z.boolean().optional(),
+          supportedLanguages: z.array(z.string().trim().min(1).max(40)).min(1).max(5).optional(),
+          serviceAreas: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
+          faqs: z
+            .array(
+              z.object({
+                question: z.string().trim().min(2).max(200),
+                answer: z.string().trim().min(2).max(400),
+              }),
+            )
+            .max(20)
+            .optional(),
           services: z.array(z.string().min(1)).optional(),
           hours: z.record(z.string(), z.string().min(1)).optional(),
         });
@@ -520,6 +534,11 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
         const context = getBusinessContext(req);
         if (config.database.isPostgresConfigured) {
           const d = parsed.data;
+          const sanitizeText = (v: string) => v.replace(/[\r\n\t]+/g, ' ').trim();
+          const cleanFaqs = d.faqs?.map((f) => ({
+            question: sanitizeText(f.question),
+            answer: sanitizeText(f.answer),
+          }));
           const pool = getDbPool();
           await pool.query(
             `
@@ -533,6 +552,11 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
                 emergency_policy = COALESCE($8, emergency_policy),
                 ai_voice = COALESCE($9, ai_voice),
                 ai_model = COALESCE($10, ai_model),
+                default_appointment_duration_minutes = COALESCE($11, default_appointment_duration_minutes),
+                enforce_service_area = COALESCE($12, enforce_service_area),
+                ask_caller_address = COALESCE($13, ask_caller_address),
+                supported_languages = COALESCE($14::jsonb, supported_languages),
+                faqs_json = COALESCE($15::jsonb, faqs_json),
                 updated_at = NOW()
             WHERE id = $1
             `,
@@ -547,8 +571,30 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
               d.emergencyPolicy ?? null,
               d.aiVoice ?? null,
               d.aiModel ?? null,
+              d.appointmentDurationMinutes ?? null,
+              d.enforceServiceArea ?? null,
+              d.askCallerAddress ?? null,
+              d.supportedLanguages ? JSON.stringify(d.supportedLanguages) : null,
+              cleanFaqs ? JSON.stringify(cleanFaqs) : null,
             ],
           );
+
+          if (d.serviceAreas) {
+            const cleanAreas = [...new Set(d.serviceAreas.map((a) => sanitizeText(a)).filter(Boolean))];
+            await pool.query(`DELETE FROM aibitsol.service_areas WHERE business_id = $1`, [
+              context.businessId,
+            ]);
+            for (const areaName of cleanAreas) {
+              await pool.query(
+                `
+                INSERT INTO aibitsol.service_areas (business_id, area_name)
+                VALUES ($1, $2)
+                ON CONFLICT (business_id, area_name) DO NOTHING
+                `,
+                [context.businessId, areaName],
+              );
+            }
+          }
 
           if (d.services) {
             const cleanServices = [...new Set(d.services.map((s) => s.trim()).filter(Boolean))];

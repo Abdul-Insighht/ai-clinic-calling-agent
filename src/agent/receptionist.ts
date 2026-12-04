@@ -58,11 +58,14 @@ export function createReceptionistAgent(options: ReceptionistAgentOptions = {}) 
   };
   const business = options.business ?? demoBusiness;
   if (context.askCallerAddress === undefined) {
-    context.askCallerAddress = Boolean(
-      business.organizationSpec?.customerInfo.askCallerAddress ||
-        business.organizationSpec?.customerInfo.fulfillmentMode === 'on_site' ||
-        business.organizationSpec?.customerInfo.requiredFields.includes('address'),
-    );
+    context.askCallerAddress =
+      typeof business.askCallerAddress === 'boolean'
+        ? business.askCallerAddress
+        : Boolean(
+            business.organizationSpec?.customerInfo.askCallerAddress ||
+              business.organizationSpec?.customerInfo.fulfillmentMode === 'on_site' ||
+              business.organizationSpec?.customerInfo.requiredFields.includes('address'),
+          );
   }
   const businessService = options.businessService ?? createDefaultBusinessService();
   const isPostgres = appConfig.database.isPostgresConfigured;

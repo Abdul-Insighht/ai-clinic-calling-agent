@@ -60,8 +60,13 @@ export type BusinessProfile = {
   services: string[];
   emergencyPolicy: string;
   pricingPolicy: string;
+  appointmentDurationMinutes?: number;
   aiVoice?: string;
   aiModel?: string;
+  supportedLanguages?: string[];
+  enforceServiceArea?: boolean;
+  askCallerAddress?: boolean;
+  faqs?: Array<{ question: string; answer: string }>;
 };
 
 export type AvailableSlot = {
