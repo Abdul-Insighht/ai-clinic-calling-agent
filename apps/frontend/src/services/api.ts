@@ -5,6 +5,48 @@ export type AuthUser = {
   fullName: string;
   role: 'super_admin' | 'owner' | 'admin' | 'staff';
   isActive?: boolean;
+  impersonatedBy?: string;
+};
+
+export type SuperAdminOverview = {
+  totalBusinesses: number;
+  activeBusinesses: number;
+  trialBusinesses: number;
+  suspendedBusinesses: number;
+  totalCalls: number;
+  totalMinutes: number;
+  totalAppointments: number;
+  estimatedMrrUsd: number;
+  estimatedMonthlyCostUsd: number;
+};
+
+export type SuperAdminBusinessSummary = {
+  id: string;
+  name: string;
+  location: string;
+  timezone: string;
+  aiVoice: string;
+  status: 'active' | 'trial' | 'suspended';
+  planTier: 'free' | 'starter' | 'growth' | 'pro' | 'scale' | 'enterprise';
+  monthlyMinuteLimit: number;
+  minutesUsedThisMonth: number;
+  totalCalls: number;
+  totalAppointments: number;
+  ownerEmail: string | null;
+  ownerName: string | null;
+  createdAt: string;
+};
+
+export type SuperAdminAuditLogItem = {
+  id: string;
+  actorUserId: string;
+  actorEmail: string | null;
+  targetBusinessId: string | null;
+  targetBusinessName: string | null;
+  action: string;
+  details: Record<string, unknown>;
+  ipAddress: string | null;
+  createdAt: string;
 };
 
 export type BusinessProfile = {
@@ -199,6 +241,73 @@ export const api = {
         method: 'PATCH',
         body: JSON.stringify({ isActive }),
       },
+      token,
+    ),
+
+  getSuperAdminOverview: (token: string) =>
+    request<{ overview: SuperAdminOverview }>('/api/v1/super-admin/overview', {}, token),
+
+  listSuperAdminBusinesses: (
+    token: string,
+    filters?: { q?: string; status?: string; planTier?: string },
+  ) => {
+    const params = new URLSearchParams();
+    if (filters?.q) params.set('q', filters.q);
+    if (filters?.status && filters.status !== 'all') params.set('status', filters.status);
+    if (filters?.planTier && filters.planTier !== 'all') params.set('planTier', filters.planTier);
+    const qs = params.toString();
+    return request<{ businesses: SuperAdminBusinessSummary[] }>(
+      `/api/v1/super-admin/businesses${qs ? `?${qs}` : ''}`,
+      {},
+      token,
+    );
+  },
+
+  createSuperAdminBusiness: (
+    token: string,
+    payload: {
+      businessName: string;
+      ownerFullName: string;
+      ownerEmail: string;
+      ownerPassword: string;
+      location?: string;
+      timezone?: string;
+      planTier?: SuperAdminBusinessSummary['planTier'];
+      monthlyMinuteLimit?: number;
+    },
+  ) =>
+    request<{ business: SuperAdminBusinessSummary }>(
+      '/api/v1/super-admin/businesses',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token,
+    ),
+
+  updateSuperAdminBusiness: (
+    token: string,
+    businessId: string,
+    payload: {
+      status?: SuperAdminBusinessSummary['status'];
+      planTier?: SuperAdminBusinessSummary['planTier'];
+      monthlyMinuteLimit?: number;
+    },
+  ) =>
+    request<{ business: SuperAdminBusinessSummary }>(
+      `/api/v1/super-admin/businesses/${encodeURIComponent(businessId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token,
+    ),
+
+  impersonateBusiness: (token: string, businessId: string) =>
+    request<{ accessToken: string; user: AuthUser; businessName: string }>(
+      `/api/v1/super-admin/impersonate/${encodeURIComponent(businessId)}`,
+      { method: 'POST' },
+      token,
+    ),
+
+  getSuperAdminAuditLogs: (token: string, limit = 50) =>
+    request<{ logs: SuperAdminAuditLogItem[] }>(
+      `/api/v1/super-admin/audit-logs?limit=${limit}`,
+      {},
       token,
     ),
 

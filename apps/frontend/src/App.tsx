@@ -46,6 +46,7 @@ import {
 } from './components/FloatingVoiceOrb';
 import { OutboundTab } from './components/OutboundTab';
 import { RescheduleModal } from './components/RescheduleModal';
+import { SuperAdminPanel } from './components/SuperAdminPanel';
 import { FALLBACK_CURATED_VOICES, VoicePicker } from './components/VoicePicker';
 import {
   api,
@@ -266,7 +267,7 @@ export function App() {
   const [callFilter, setCallFilter] = useState<'all' | 'inbound' | 'outbound'>('all');
 
   useEffect(() => {
-    if (!token || !user) return;
+    if (!token || !user || user.role === 'super_admin') return;
     let cancelled = false;
     void Promise.allSettled([api.getChannels(token), api.getCampaigns(token)]).then(
       ([chRes, cmpRes]) => {
@@ -356,7 +357,7 @@ export function App() {
   }, []);
 
   const loadDashboard = useCallback(async () => {
-    if (!token) return;
+    if (!token || user?.role === 'super_admin') return;
     setRefreshing(true);
     try {
       const [bizRes, apptsRes, callsRes, availRes, leadsRes, healthRes, metricsRes] =
@@ -659,10 +660,40 @@ export function App() {
   function handleLogout() {
     sessionStorage.removeItem('voxdesk_token');
     sessionStorage.removeItem('voxdesk_user');
+    sessionStorage.removeItem('voxdesk_super_token');
+    sessionStorage.removeItem('voxdesk_super_user');
     sessionStorage.removeItem('aibitsol_token');
     sessionStorage.removeItem('aibitsol_user');
     setToken(null);
     setUser(null);
+  }
+
+  function handleInspectBusiness(supportToken: string, supportUser: AuthUser) {
+    if (token && user && user.role === 'super_admin') {
+      sessionStorage.setItem('voxdesk_super_token', token);
+      sessionStorage.setItem('voxdesk_super_user', JSON.stringify(user));
+    }
+    sessionStorage.setItem('voxdesk_token', supportToken);
+    sessionStorage.setItem('voxdesk_user', JSON.stringify(supportUser));
+    setToken(supportToken);
+    setUser(supportUser);
+    setSection('overview');
+  }
+
+  function handleExitInspectMode() {
+    const superToken = sessionStorage.getItem('voxdesk_super_token');
+    const superUserRaw = sessionStorage.getItem('voxdesk_super_user');
+    if (superToken && superUserRaw) {
+      const superUser = JSON.parse(superUserRaw) as AuthUser;
+      sessionStorage.setItem('voxdesk_token', superToken);
+      sessionStorage.setItem('voxdesk_user', superUserRaw);
+      sessionStorage.removeItem('voxdesk_super_token');
+      sessionStorage.removeItem('voxdesk_super_user');
+      setToken(superToken);
+      setUser(superUser);
+      return;
+    }
+    handleLogout();
   }
 
   async function handleSaveBusiness(e: FormEvent) {
@@ -921,6 +952,17 @@ export function App() {
     );
   }
 
+  if (user.role === 'super_admin') {
+    return (
+      <SuperAdminPanel
+        token={token}
+        user={user}
+        onInspectBusiness={handleInspectBusiness}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
   const brandPrefix = (business?.name?.split(' ')[0] || 'VoxDesk').trim();
   const formatDisplayName = (name: string) =>
     name.replace(/^NorthStar\b/i, brandPrefix);
@@ -1157,6 +1199,32 @@ export function App() {
       </aside>
 
       <main className={`main ${section === 'playground' ? 'main-playground' : ''}`}>
+        {user.impersonatedBy && (
+          <div
+            className="card"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              marginBottom: 14,
+              padding: '10px 14px',
+              borderColor: 'rgba(59, 130, 246, 0.45)',
+              background: 'rgba(59, 130, 246, 0.08)',
+            }}
+          >
+            <div style={{ fontSize: 13, fontWeight: 600 }}>
+              Support Inspect Mode: Viewing <strong>{business?.name ?? 'Client Workspace'}</strong>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={handleExitInspectMode}
+            >
+              Exit Inspect Mode
+            </button>
+          </div>
+        )}
         <header className={`topbar ${section === 'playground' ? 'topbar-hide-mobile' : ''}`}>
           <div>
             <h1 className="topbar-title">{sectionTitleMap[section]}</h1>

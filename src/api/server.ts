@@ -28,6 +28,11 @@ import { type CalendarAdapter, GoogleCalendarAdapter } from '../services/google-
 import { LeadService } from '../services/lead-service.ts';
 import { getPerformanceMetrics, recordToolMetric } from '../services/metrics-service.ts';
 import { listGemini4Voices } from '../services/voice-catalog.ts';
+import {
+  InMemorySuperAdminService,
+  PostgresSuperAdminService,
+  type SuperAdminService,
+} from '../services/super-admin-service.ts';
 import { NORTHSTAR_BUSINESS_ID } from '../db/seed.ts';
 import {
   type AuthClaims,
@@ -62,6 +67,7 @@ export type ApiServerDeps = {
   appointmentRepository?: AppointmentRepository;
   leadRepository?: LeadRepository;
   calendarAdapter?: CalendarAdapter;
+  superAdminService?: SuperAdminService;
 };
 
 const loginBodySchema = z.object({
@@ -169,6 +175,9 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
     deps.leadRepository ??
     (isPostgres ? new PostgresLeadRepository() : new InMemoryLeadRepository());
   const calendarAdapter = deps.calendarAdapter ?? new GoogleCalendarAdapter();
+  const superAdminService =
+    deps.superAdminService ??
+    (isPostgres ? new PostgresSuperAdminService() : new InMemorySuperAdminService());
 
   const availabilityService = new AvailabilityService({
     businessService,
@@ -936,6 +945,140 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
         return { member: updated };
       },
     );
+
+    // =========================================================
+    // SUPER ADMIN CONSOLE ROUTES (strictly super_admin only)
+    // =========================================================
+    const superAdminOnly = { preHandler: requireRole(['super_admin']) };
+
+    protectedRoutes.get('/api/v1/super-admin/overview', superAdminOnly, async () => {
+      const overview = await superAdminService.getOverview();
+      return { overview };
+    });
+
+    protectedRoutes.get('/api/v1/super-admin/businesses', superAdminOnly, async (req) => {
+      const q = (req.query ?? {}) as Record<string, string | undefined>;
+      const businesses = await superAdminService.listBusinesses({
+        q: q.q,
+        status: q.status,
+        planTier: q.planTier,
+      });
+      return { businesses };
+    });
+
+    protectedRoutes.post('/api/v1/super-admin/businesses', superAdminOnly, async (req, reply) => {
+      const schema = z.object({
+        businessName: z.string().trim().min(2).max(120),
+        ownerFullName: z.string().trim().min(2).max(100),
+        ownerEmail: z.string().trim().email().max(180),
+        ownerPassword: z.string().min(10).max(128),
+        location: z.string().trim().min(2).max(160).optional(),
+        timezone: z.string().trim().min(2).max(80).optional(),
+        planTier: z.enum(['free', 'starter', 'growth', 'pro', 'scale', 'enterprise']).optional(),
+        monthlyMinuteLimit: z.number().int().positive().max(1_000_000).optional(),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: 'INVALID_SUPER_ADMIN_BUSINESS_INPUT' });
+      }
+      const strengthErr = validatePasswordStrength(parsed.data.ownerPassword);
+      if (strengthErr) {
+        return reply.code(400).send({ error: 'WEAK_PASSWORD', message: strengthErr });
+      }
+      try {
+        const business = await superAdminService.createBusiness({
+          ...parsed.data,
+          actorUserId: req.auth!.sub,
+          ipAddress: req.ip,
+        });
+        return reply.code(201).send({ business });
+      } catch (err) {
+        const pgErr = err as { code?: string } | null;
+        if (pgErr?.code === '23505') {
+          return reply.code(409).send({
+            error: 'ACCOUNT_ALREADY_EXISTS',
+            message: 'A business or owner email with these details already exists.',
+          });
+        }
+        throw err;
+      }
+    });
+
+    protectedRoutes.patch(
+      '/api/v1/super-admin/businesses/:id',
+      superAdminOnly,
+      async (req, reply) => {
+        const { id } = req.params as { id: string };
+        const schema = z.object({
+          status: z.enum(['active', 'trial', 'suspended']).optional(),
+          planTier: z.enum(['free', 'starter', 'growth', 'pro', 'scale', 'enterprise']).optional(),
+          monthlyMinuteLimit: z.number().int().positive().max(1_000_000).optional(),
+        });
+        const parsed = schema.safeParse(req.body);
+        if (!parsed.success) {
+          return reply.code(400).send({ error: 'INVALID_SUPER_ADMIN_UPDATE' });
+        }
+        const updated = await superAdminService.updateBusiness(id, {
+          ...parsed.data,
+          actorUserId: req.auth!.sub,
+          ipAddress: req.ip,
+        });
+        if (!updated) {
+          return reply.code(404).send({ error: 'BUSINESS_NOT_FOUND' });
+        }
+        return { business: updated };
+      },
+    );
+
+    protectedRoutes.post(
+      '/api/v1/super-admin/impersonate/:businessId',
+      superAdminOnly,
+      async (req, reply) => {
+        const { businessId } = req.params as { businessId: string };
+        const all = await superAdminService.listBusinesses();
+        const target = all.find((b) => b.id === businessId);
+        if (!target) {
+          return reply.code(404).send({ error: 'BUSINESS_NOT_FOUND' });
+        }
+        await superAdminService.recordAuditLog({
+          actorUserId: req.auth!.sub,
+          targetBusinessId: businessId,
+          action: 'business.impersonated',
+          details: { businessName: target.name },
+          ipAddress: req.ip,
+        });
+        const supportToken = signJwt(
+          {
+            sub: req.auth!.sub,
+            businessId,
+            email: req.auth!.email,
+            role: 'owner',
+            impersonatedBy: req.auth!.sub,
+          },
+          jwtSecret,
+          900, // 15-minute short-lived support token
+        );
+        return {
+          accessToken: supportToken,
+          user: {
+            id: req.auth!.sub,
+            businessId,
+            email: req.auth!.email,
+            fullName: `${target.name} (Support Inspect)`,
+            role: 'owner' as UserRole,
+            impersonatedBy: req.auth!.sub,
+          },
+          businessName: target.name,
+        };
+      },
+    );
+
+    protectedRoutes.get('/api/v1/super-admin/audit-logs', superAdminOnly, async (req) => {
+      const q = (req.query ?? {}) as Record<string, string | undefined>;
+      const limit = q.limit ? Number.parseInt(q.limit, 10) : 50;
+      const logs = await superAdminService.listAuditLogs(Number.isFinite(limit) ? limit : 50);
+      return { logs };
+    });
   });
 
   return app;

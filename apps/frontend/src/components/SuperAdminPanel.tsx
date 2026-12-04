@@ -1,0 +1,628 @@
+import {
+  Activity,
+  Building2,
+  Eye,
+  LogOut,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import {
+  api,
+  type AuthUser,
+  type SuperAdminAuditLogItem,
+  type SuperAdminBusinessSummary,
+  type SuperAdminOverview,
+} from '../services/api';
+
+type SuperAdminPanelProps = {
+  token: string;
+  user: AuthUser;
+  onInspectBusiness: (supportToken: string, supportUser: AuthUser) => void;
+  onLogout: () => void;
+};
+
+export function SuperAdminPanel({
+  token,
+  user,
+  onInspectBusiness,
+  onLogout,
+}: SuperAdminPanelProps) {
+  const [tab, setTab] = useState<'overview' | 'businesses' | 'audit'>('businesses');
+  const [overview, setOverview] = useState<SuperAdminOverview | null>(null);
+  const [businesses, setBusinesses] = useState<SuperAdminBusinessSummary[]>([]);
+  const [auditLogs, setAuditLogs] = useState<SuperAdminAuditLogItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [planFilter, setPlanFilter] = useState('all');
+
+  const [showCreate, setShowCreate] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    businessName: '',
+    ownerFullName: '',
+    ownerEmail: '',
+    ownerPassword: '',
+    location: 'Austin, TX',
+    timezone: 'America/Chicago',
+    planTier: 'growth' as SuperAdminBusinessSummary['planTier'],
+    monthlyMinuteLimit: 750,
+  });
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [ovRes, bizRes, logRes] = await Promise.all([
+        api.getSuperAdminOverview(token),
+        api.listSuperAdminBusinesses(token, {
+          q: search.trim() || undefined,
+          status: statusFilter,
+          planTier: planFilter,
+        }),
+        api.getSuperAdminAuditLogs(token, 50),
+      ]);
+      setOverview(ovRes.overview);
+      setBusinesses(bizRes.businesses);
+      setAuditLogs(logRes.logs);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load Super Admin data');
+    } finally {
+      setLoading(false);
+    }
+  }, [token, search, statusFilter, planFilter]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  async function handleCreateClient(e: FormEvent) {
+    e.preventDefault();
+    setCreating(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await api.createSuperAdminBusiness(token, createForm);
+      setBusinesses((prev) => [res.business, ...prev]);
+      setShowCreate(false);
+      setCreateForm({
+        businessName: '',
+        ownerFullName: '',
+        ownerEmail: '',
+        ownerPassword: '',
+        location: 'Austin, TX',
+        timezone: 'America/Chicago',
+        planTier: 'growth',
+        monthlyMinuteLimit: 750,
+      });
+      setNotice(`Created client workspace "${res.business.name}" (${res.business.ownerEmail}).`);
+      void loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create client');
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleUpdateTenant(
+    biz: SuperAdminBusinessSummary,
+    updates: {
+      status?: SuperAdminBusinessSummary['status'];
+      planTier?: SuperAdminBusinessSummary['planTier'];
+      monthlyMinuteLimit?: number;
+    },
+  ) {
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await api.updateSuperAdminBusiness(token, biz.id, updates);
+      setBusinesses((prev) => prev.map((b) => (b.id === biz.id ? res.business : b)));
+      setNotice(`Updated "${biz.name}".`);
+      void loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Update failed');
+    }
+  }
+
+  async function handleInspect(biz: SuperAdminBusinessSummary) {
+    setError(null);
+    try {
+      const res = await api.impersonateBusiness(token, biz.id);
+      onInspectBusiness(res.accessToken, res.user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not open inspect mode');
+    }
+  }
+
+  return (
+    <div style={{ minHeight: '100vh', padding: '20px 24px', maxWidth: 1320, margin: '0 auto' }}>
+      {/* Top Header */}
+      <div
+        className="card"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 12,
+          marginBottom: 16,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div className="brand-mark">
+            <Sparkles size={18} />
+          </div>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 17 }}>VoxDesk Super Admin Console</div>
+            <div className="muted" style={{ fontSize: 12.5 }}>
+              Platform Control Center · Signed in as {user.email}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${tab === 'businesses' ? '' : 'btn-secondary'}`}
+            onClick={() => setTab('businesses')}
+          >
+            <Building2 size={14} /> Businesses ({overview?.totalBusinesses ?? businesses.length})
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${tab === 'overview' ? '' : 'btn-secondary'}`}
+            onClick={() => setTab('overview')}
+          >
+            <Activity size={14} /> Platform Metrics
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${tab === 'audit' ? '' : 'btn-secondary'}`}
+            onClick={() => setTab('audit')}
+          >
+            <ShieldCheck size={14} /> Audit Logs
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => void loadData()}
+            disabled={loading}
+          >
+            <RefreshCw size={14} /> Refresh
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onLogout}>
+            <LogOut size={14} /> Sign Out
+          </button>
+        </div>
+      </div>
+
+      {error && <div className="error-box">{error}</div>}
+      {notice && <div className="success-box">{notice}</div>}
+
+      {/* Top KPI Summary Cards */}
+      {overview && (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+            gap: 12,
+            marginBottom: 16,
+          }}
+        >
+          <div className="card">
+            <div className="muted" style={{ fontSize: 12 }}>TOTAL ORGANIZATIONS</div>
+            <div style={{ fontSize: 26, fontWeight: 700, marginTop: 4 }}>{overview.totalBusinesses}</div>
+            <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+              {overview.activeBusinesses} active · {overview.trialBusinesses} trial ·{' '}
+              {overview.suspendedBusinesses} suspended
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="muted" style={{ fontSize: 12 }}>PLATFORM CALLS & MINUTES</div>
+            <div style={{ fontSize: 26, fontWeight: 700, marginTop: 4 }}>
+              {overview.totalMinutes.toLocaleString()} min
+            </div>
+            <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+              {overview.totalCalls.toLocaleString()} calls · {overview.totalAppointments.toLocaleString()} bookings
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="muted" style={{ fontSize: 12 }}>ESTIMATED MONTHLY REVENUE (MRR)</div>
+            <div style={{ fontSize: 26, fontWeight: 700, marginTop: 4, color: '#10b981' }}>
+              ${overview.estimatedMrrUsd.toLocaleString()}
+            </div>
+            <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+              Active & trial subscription plans
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="muted" style={{ fontSize: 12 }}>ESTIMATED INFRA COST (AI+LK+SIP)</div>
+            <div style={{ fontSize: 26, fontWeight: 700, marginTop: 4 }}>
+              ${overview.estimatedMonthlyCostUsd.toFixed(2)}
+            </div>
+            <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+              Calculated at $0.0384 / min
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 1: BUSINESSES DIRECTORY */}
+      {tab === 'businesses' && (
+        <div className="card">
+          <div className="card-header">
+            <div>
+              <h3>Client Organizations</h3>
+              <div className="muted">
+                Monitor usage, manage subscription plans, suspend/activate, or inspect any workspace
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setShowCreate((v) => !v)}
+            >
+              <Plus size={14} /> {showCreate ? 'Close Form' : 'Create Client Business'}
+            </button>
+          </div>
+
+          {showCreate && (
+            <form
+              onSubmit={handleCreateClient}
+              style={{
+                padding: 14,
+                marginBottom: 16,
+                borderRadius: 10,
+                border: '1px solid rgba(59, 130, 246, 0.35)',
+                background: 'rgba(59, 130, 246, 0.04)',
+              }}
+            >
+              <h4 style={{ marginTop: 0, marginBottom: 10 }}>Provision New Client Workspace</h4>
+              <div className="form-grid">
+                <div>
+                  <label className="field-label">Business Name</label>
+                  <input
+                    className="input"
+                    value={createForm.businessName}
+                    onChange={(e) => setCreateForm({ ...createForm, businessName: e.target.value })}
+                    placeholder="e.g. North Texas HVAC"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="field-label">Owner Full Name</label>
+                  <input
+                    className="input"
+                    value={createForm.ownerFullName}
+                    onChange={(e) => setCreateForm({ ...createForm, ownerFullName: e.target.value })}
+                    placeholder="e.g. Mark Miller"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="field-label">Owner Email</label>
+                  <input
+                    className="input"
+                    type="email"
+                    value={createForm.ownerEmail}
+                    onChange={(e) => setCreateForm({ ...createForm, ownerEmail: e.target.value })}
+                    placeholder="owner@northtxhvac.com"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="field-label">Owner Password (10+ chars)</label>
+                  <input
+                    className="input"
+                    type="password"
+                    value={createForm.ownerPassword}
+                    onChange={(e) => setCreateForm({ ...createForm, ownerPassword: e.target.value })}
+                    placeholder="Strong password"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="field-label">Location</label>
+                  <input
+                    className="input"
+                    value={createForm.location}
+                    onChange={(e) => setCreateForm({ ...createForm, location: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="field-label">Plan & Monthly Minute Limit</label>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <select
+                      className="select"
+                      value={createForm.planTier}
+                      onChange={(e) => {
+                        const tier = e.target.value as SuperAdminBusinessSummary['planTier'];
+                        const limits: Record<SuperAdminBusinessSummary['planTier'], number> = {
+                          free: 30,
+                          starter: 250,
+                          growth: 750,
+                          pro: 2000,
+                          scale: 5000,
+                          enterprise: 15000,
+                        };
+                        setCreateForm({
+                          ...createForm,
+                          planTier: tier,
+                          monthlyMinuteLimit: limits[tier],
+                        });
+                      }}
+                    >
+                      <option value="free">Free (30m)</option>
+                      <option value="starter">Starter ($19 · 250m)</option>
+                      <option value="growth">Growth ($59 · 750m)</option>
+                      <option value="pro">Pro ($149 · 2,000m)</option>
+                      <option value="scale">Scale ($349 · 5,000m)</option>
+                      <option value="enterprise">Enterprise ($899 · 15,000m)</option>
+                    </select>
+                    <input
+                      className="input"
+                      type="number"
+                      min={1}
+                      value={createForm.monthlyMinuteLimit}
+                      onChange={(e) =>
+                        setCreateForm({
+                          ...createForm,
+                          monthlyMinuteLimit: Number.parseInt(e.target.value || '750', 10),
+                        })
+                      }
+                      style={{ width: 110 }}
+                    />
+                  </div>
+                </div>
+              </div>
+              <button className="btn btn-sm" type="submit" disabled={creating}>
+                {creating ? 'Creating...' : 'Create Client & Owner Login'}
+              </button>
+            </form>
+          )}
+
+          {/* Filters */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(200px, 2fr) repeat(2, minmax(140px, 1fr))',
+              gap: 8,
+              marginBottom: 12,
+            }}
+          >
+            <div style={{ position: 'relative' }}>
+              <Search
+                size={14}
+                style={{
+                  position: 'absolute',
+                  left: 10,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  opacity: 0.55,
+                }}
+              />
+              <input
+                className="input"
+                style={{ paddingLeft: 30, margin: 0 }}
+                placeholder="Search business, owner email, or city..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
+            <select
+              className="select"
+              style={{ margin: 0 }}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="all">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="trial">Trial</option>
+              <option value="suspended">Suspended</option>
+            </select>
+
+            <select
+              className="select"
+              style={{ margin: 0 }}
+              value={planFilter}
+              onChange={(e) => setPlanFilter(e.target.value)}
+            >
+              <option value="all">All Plans</option>
+              <option value="free">Free</option>
+              <option value="starter">Starter</option>
+              <option value="growth">Growth</option>
+              <option value="pro">Pro</option>
+              <option value="scale">Scale</option>
+              <option value="enterprise">Enterprise</option>
+            </select>
+          </div>
+
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Business</th>
+                  <th>Owner</th>
+                  <th>Plan</th>
+                  <th>Minutes (This Mo)</th>
+                  <th>Calls / Bookings</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {businesses.map((biz) => (
+                  <tr key={biz.id}>
+                    <td>
+                      <strong>{biz.name}</strong>
+                      <div className="muted" style={{ fontSize: 11.5 }}>
+                        {biz.location} · Voice: {biz.aiVoice}
+                      </div>
+                    </td>
+                    <td>
+                      <div>{biz.ownerName ?? '—'}</div>
+                      <div className="muted" style={{ fontSize: 11.5 }}>{biz.ownerEmail ?? '—'}</div>
+                    </td>
+                    <td>
+                      <select
+                        className="select"
+                        style={{ margin: 0, padding: '4px 8px', fontSize: 12 }}
+                        value={biz.planTier}
+                        onChange={(e) =>
+                          void handleUpdateTenant(biz, {
+                            planTier: e.target.value as SuperAdminBusinessSummary['planTier'],
+                          })
+                        }
+                      >
+                        <option value="free">Free</option>
+                        <option value="starter">Starter ($19)</option>
+                        <option value="growth">Growth ($59)</option>
+                        <option value="pro">Pro ($149)</option>
+                        <option value="scale">Scale ($349)</option>
+                        <option value="enterprise">Enterprise ($899)</option>
+                      </select>
+                    </td>
+                    <td>
+                      <strong>{biz.minutesUsedThisMonth}</strong> / {biz.monthlyMinuteLimit} min
+                    </td>
+                    <td>
+                      {biz.totalCalls} calls · {biz.totalAppointments} booked
+                    </td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          biz.status === 'active'
+                            ? 'badge-ok'
+                            : biz.status === 'trial'
+                              ? 'badge-info'
+                              : 'badge-warn'
+                        }`}
+                        style={{ textTransform: 'capitalize' }}
+                      >
+                        {biz.status}
+                      </span>
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => void handleInspect(biz)}
+                          title="Inspect this client's admin workspace"
+                        >
+                          <Eye size={13} /> Inspect
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() =>
+                            void handleUpdateTenant(biz, {
+                              status: biz.status === 'suspended' ? 'active' : 'suspended',
+                            })
+                          }
+                        >
+                          <ShieldAlert size={13} />{' '}
+                          {biz.status === 'suspended' ? 'Activate' : 'Suspend'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: PLATFORM METRICS */}
+      {tab === 'overview' && overview && (
+        <div className="card">
+          <h3>Platform Economics & Health Summary</h3>
+          <p className="muted">
+            Live snapshot across all tenants on VoxDesk AI (Gemini 4 Live + LiveKit Cloud).
+          </p>
+          <div className="table-wrap">
+            <table>
+              <tbody>
+                <tr>
+                  <td><strong>Total Onboarded Businesses</strong></td>
+                  <td>{overview.totalBusinesses} ({overview.activeBusinesses} active, {overview.trialBusinesses} trial, {overview.suspendedBusinesses} suspended)</td>
+                </tr>
+                <tr>
+                  <td><strong>Cumulative Call Sessions & Minutes</strong></td>
+                  <td>{overview.totalCalls} calls · {overview.totalMinutes} minutes</td>
+                </tr>
+                <tr>
+                  <td><strong>Total Appointments Booked</strong></td>
+                  <td>{overview.totalAppointments} bookings</td>
+                </tr>
+                <tr>
+                  <td><strong>Estimated Monthly Subscription Revenue (MRR)</strong></td>
+                  <td><strong>${overview.estimatedMrrUsd.toLocaleString()} / mo</strong></td>
+                </tr>
+                <tr>
+                  <td><strong>Estimated Underlying AI + LiveKit + SIP Cost</strong></td>
+                  <td>${overview.estimatedMonthlyCostUsd.toFixed(2)} / mo</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: AUDIT LOGS */}
+      {tab === 'audit' && (
+        <div className="card">
+          <h3>Super Admin Audit Trail</h3>
+          <p className="muted">
+            Every workspace creation, plan/status update, and support inspect session is logged.
+          </p>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Actor</th>
+                  <th>Action</th>
+                  <th>Target Business</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                {auditLogs.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="muted">No audit events recorded yet.</td>
+                  </tr>
+                ) : (
+                  auditLogs.map((log) => (
+                    <tr key={log.id}>
+                      <td>{new Date(log.createdAt).toLocaleString()}</td>
+                      <td>{log.actorEmail ?? log.actorUserId}</td>
+                      <td><span className="badge badge-info">{log.action}</span></td>
+                      <td>{log.targetBusinessName ?? log.targetBusinessId ?? '—'}</td>
+                      <td className="muted" style={{ fontSize: 12 }}>
+                        {JSON.stringify(log.details)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDemoUsers, InMemoryUserRepository } from '../../src/api/auth.ts';
+import { createDemoUsers, hashPassword, InMemoryUserRepository } from '../../src/api/auth.ts';
 import { buildApiServer } from '../../src/api/server.ts';
 import { demoBusiness } from '../../src/business/demo-business.ts';
 import { NORTHSTAR_BUSINESS_ID } from '../../src/db/seed.ts';
@@ -8,6 +8,7 @@ import { InMemoryBusinessRepository } from '../../src/repositories/business-repo
 import { InMemoryLeadRepository } from '../../src/repositories/lead-repository.ts';
 import { BusinessService } from '../../src/services/business-service.ts';
 import { NoopCalendarAdapter } from '../../src/services/google-calendar-adapter.ts';
+import { InMemorySuperAdminService } from '../../src/services/super-admin-service.ts';
 
 describe('Phase 6 — Single-business authentication, RBAC, and LiveKit token security', () => {
   async function createServer() {
@@ -215,6 +216,124 @@ describe('Phase 6 — Single-business authentication, RBAC, and LiveKit token se
       payload: { email: 'sara@dallasplumbing.com', password: 'StrongPassword123' },
     });
     expect(blockedLogin.statusCode).toBe(403);
+
+    await app.close();
+  });
+
+  it('locks /api/v1/super-admin/* to super_admin only and logs impersonation/updates', async () => {
+    const users = [
+      ...createDemoUsers(),
+      {
+        id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa0',
+        businessId: NORTHSTAR_BUSINESS_ID,
+        email: 'super@voxdesk.ai',
+        fullName: 'VoxDesk Super Admin',
+        role: 'super_admin' as const,
+        isActive: true,
+        passwordHash: hashPassword('SuperSecure123!'),
+      },
+    ];
+    const superAdminService = new InMemorySuperAdminService([
+      {
+        id: NORTHSTAR_BUSINESS_ID,
+        name: demoBusiness.name,
+        location: demoBusiness.location,
+        timezone: demoBusiness.timezone,
+        aiVoice: 'Aoede',
+        status: 'active',
+        planTier: 'growth',
+        monthlyMinuteLimit: 750,
+        minutesUsedThisMonth: 120,
+        totalCalls: 40,
+        totalAppointments: 18,
+        ownerEmail: 'admin@northstar.example',
+        ownerName: 'NorthStar Admin',
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+
+    const app = await buildApiServer({
+      jwtSecret: 'test-jwt-secret',
+      livekitUrl: 'wss://test.livekit.cloud',
+      livekitApiKey: 'test-lk-key',
+      livekitApiSecret: 'test-lk-secret-that-is-long-enough-32chars',
+      userRepository: new InMemoryUserRepository(users),
+      businessService: new BusinessService(new InMemoryBusinessRepository([demoBusiness])),
+      appointmentRepository: new InMemoryAppointmentRepository(),
+      leadRepository: new InMemoryLeadRepository(),
+      calendarAdapter: new NoopCalendarAdapter(),
+      superAdminService,
+    });
+
+    // Normal admin must get 403 on super-admin routes
+    const adminLogin = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'admin@northstar.example', password: 'NorthStarAdmin123!' },
+    });
+    const adminToken = (adminLogin.json() as { accessToken: string }).accessToken;
+
+    const adminBlocked = await app.inject({
+      method: 'GET',
+      url: '/api/v1/super-admin/overview',
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    expect(adminBlocked.statusCode).toBe(403);
+
+    // Super Admin succeeds
+    const superLogin = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'super@voxdesk.ai', password: 'SuperSecure123!' },
+    });
+    expect(superLogin.statusCode).toBe(200);
+    const superToken = (superLogin.json() as { accessToken: string }).accessToken;
+
+    const ovRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/super-admin/overview',
+      headers: { authorization: `Bearer ${superToken}` },
+    });
+    expect(ovRes.statusCode).toBe(200);
+    expect((ovRes.json() as { overview: { totalBusinesses: number } }).overview.totalBusinesses).toBe(1);
+
+    // Create client business via Super Admin
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/super-admin/businesses',
+      headers: { authorization: `Bearer ${superToken}` },
+      payload: {
+        businessName: 'North Texas HVAC',
+        ownerFullName: 'Mark Miller',
+        ownerEmail: 'mark@northtxhvac.com',
+        ownerPassword: 'StrongPassword123',
+        planTier: 'pro',
+        monthlyMinuteLimit: 2000,
+      },
+    });
+    expect(createRes.statusCode).toBe(201);
+    const createdBiz = (createRes.json() as { business: { id: string } }).business;
+
+    // Impersonate & verify audit log entry
+    const impRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/super-admin/impersonate/${createdBiz.id}`,
+      headers: { authorization: `Bearer ${superToken}` },
+    });
+    expect(impRes.statusCode).toBe(200);
+    expect((impRes.json() as { user: { impersonatedBy?: string } }).user.impersonatedBy).toBe(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa0',
+    );
+
+    const logsRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/super-admin/audit-logs',
+      headers: { authorization: `Bearer ${superToken}` },
+    });
+    expect(logsRes.statusCode).toBe(200);
+    const actions = (logsRes.json() as { logs: Array<{ action: string }> }).logs.map((l) => l.action);
+    expect(actions).toContain('business.impersonated');
+    expect(actions).toContain('business.created');
 
     await app.close();
   });
