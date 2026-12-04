@@ -1,6 +1,7 @@
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { getAppConfig, loadEnvironmentFiles } from '../config/index.ts';
@@ -158,6 +159,42 @@ async function blockImpersonatedWrite(req: FastifyRequest, reply: FastifyReply) 
       message: 'Inspect mode is read-only. Use Super Admin Edit to modify account settings.',
     });
   }
+}
+
+function isSafePublicHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function htmlToPlainText(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyInstance> {
@@ -596,6 +633,8 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
           pricingPolicy: z.string().min(1).optional(),
           emergencyPolicy: z.string().min(1).optional(),
           greetingMessage: z.string().trim().max(400).optional(),
+          industry: z.string().trim().max(80).optional(),
+          customInstructions: z.string().trim().max(2000).optional(),
           aiVoice: z.string().min(1).optional(),
           aiModel: z.string().min(1).optional(),
           appointmentDurationMinutes: z.number().int().min(15).max(240).optional(),
@@ -647,6 +686,8 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
                 supported_languages = COALESCE($14::jsonb, supported_languages),
                 faqs_json = COALESCE($15::jsonb, faqs_json),
                 greeting_message = CASE WHEN $16::boolean THEN $17 ELSE greeting_message END,
+                industry = COALESCE($18, industry),
+                custom_instructions = CASE WHEN $19::boolean THEN $20 ELSE custom_instructions END,
                 updated_at = NOW()
             WHERE id = $1
             `,
@@ -668,6 +709,9 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
               cleanFaqs ? JSON.stringify(cleanFaqs) : null,
               d.greetingMessage !== undefined,
               d.greetingMessage ? sanitizeText(d.greetingMessage) : null,
+              d.industry ?? null,
+              d.customInstructions !== undefined,
+              d.customInstructions ? sanitizeText(d.customInstructions) : null,
             ],
           );
 
@@ -841,6 +885,139 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
         [businessId, key, JSON.stringify(payload)],
       );
     };
+
+    protectedRoutes.get('/api/v1/knowledge/docs', async (req) => {
+      const context = getBusinessContext(req);
+      if (!isPostgres) return { docs: [] };
+      const pool = getDbPool();
+      const res = await pool.query<{
+        id: string;
+        title: string;
+        source_type: 'text' | 'file' | 'url';
+        content: string;
+        created_at: Date;
+      }>(
+        `SELECT id, title, source_type, content, created_at
+         FROM aibitsol.knowledge_documents
+         WHERE business_id = $1
+         ORDER BY created_at DESC
+         LIMIT 25`,
+        [context.businessId],
+      );
+      return {
+        docs: res.rows.map((r) => ({
+          id: r.id,
+          title: r.title,
+          sourceType: r.source_type,
+          content: r.content,
+          createdAt: r.created_at.toISOString(),
+        })),
+      };
+    });
+
+    protectedRoutes.post(
+      '/api/v1/knowledge/docs',
+      { preHandler: requireRole(['owner', 'admin'], { blockImpersonatedWrites: true }) },
+      async (req, reply) => {
+        const schema = z.object({
+          title: z.string().trim().min(1).max(120).optional(),
+          sourceType: z.enum(['text', 'file', 'url']).default('text'),
+          content: z.string().trim().max(12000).optional(),
+          url: z.string().trim().max(500).optional(),
+        });
+        const parsed = schema.safeParse(req.body);
+        if (!parsed.success) {
+          return reply.code(400).send({ error: 'INVALID_KNOWLEDGE_DOC' });
+        }
+
+        let finalTitle = parsed.data.title || 'Knowledge Note';
+        let finalContent = parsed.data.content || '';
+        let finalType = parsed.data.sourceType;
+
+        if (parsed.data.url) {
+          if (!isSafePublicHttpUrl(parsed.data.url)) {
+            return reply.code(400).send({
+              error: 'INVALID_URL',
+              message: 'Please enter a valid public http(s) website URL.',
+            });
+          }
+          try {
+            const resp = await fetch(parsed.data.url, {
+              signal: AbortSignal.timeout(6000),
+              headers: { 'User-Agent': 'VoxDeskAI-KnowledgeBot/1.0' },
+            });
+            if (!resp.ok) {
+              return reply.code(400).send({
+                error: 'URL_FETCH_FAILED',
+                message: `Website returned HTTP ${resp.status}.`,
+              });
+            }
+            const html = await resp.text();
+            finalContent = htmlToPlainText(html).slice(0, 12000);
+            if (!finalContent) {
+              return reply.code(400).send({
+                error: 'EMPTY_URL_CONTENT',
+                message: 'Could not extract readable text from that URL.',
+              });
+            }
+            finalTitle = parsed.data.title || new URL(parsed.data.url).hostname;
+            finalType = 'url';
+          } catch {
+            return reply.code(400).send({
+              error: 'URL_FETCH_FAILED',
+              message: 'Could not reach that website URL.',
+            });
+          }
+        }
+
+        if (!finalContent.trim()) {
+          return reply.code(400).send({
+            error: 'EMPTY_CONTENT',
+            message: 'Please provide document text or a website URL.',
+          });
+        }
+
+        const context = getBusinessContext(req);
+        const docId = randomUUID();
+        if (isPostgres) {
+          const pool = getDbPool();
+          await pool.query(
+            `INSERT INTO aibitsol.knowledge_documents (id, business_id, title, source_type, content)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [docId, context.businessId, finalTitle, finalType, finalContent.slice(0, 12000)],
+          );
+        }
+        return reply.code(201).send({
+          doc: {
+            id: docId,
+            title: finalTitle,
+            sourceType: finalType,
+            content: finalContent.slice(0, 12000),
+            createdAt: new Date().toISOString(),
+          },
+        });
+      },
+    );
+
+    protectedRoutes.delete(
+      '/api/v1/knowledge/docs/:id',
+      { preHandler: requireRole(['owner', 'admin'], { blockImpersonatedWrites: true }) },
+      async (req, reply) => {
+        const { id } = req.params as { id: string };
+        const context = getBusinessContext(req);
+        if (isPostgres) {
+          const pool = getDbPool();
+          const del = await pool.query(
+            `DELETE FROM aibitsol.knowledge_documents WHERE id = $1 AND business_id = $2`,
+            [id, context.businessId],
+          );
+          if ((del.rowCount ?? 0) === 0) {
+            return reply.code(404).send({ error: 'DOC_NOT_FOUND' });
+          }
+        }
+        return { ok: true };
+      },
+    );
 
     protectedRoutes.get('/api/v1/workspace/channels', async (req) => {
       const context = getBusinessContext(req);

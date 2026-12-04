@@ -48,6 +48,14 @@ export type BusinessFaqItem = {
   answer: string;
 };
 
+export type KnowledgeDocumentItem = {
+  id: string;
+  title: string;
+  sourceType: 'text' | 'file' | 'url';
+  content: string;
+  createdAt: string;
+};
+
 export type BusinessProfile = {
   id?: string;
   name: string;
@@ -65,6 +73,9 @@ export type BusinessProfile = {
   emergencyPolicy: string;
   pricingPolicy: string;
   greetingMessage?: string;
+  industry?: string;
+  customInstructions?: string;
+  knowledgeDocs?: KnowledgeDocumentItem[];
   appointmentDurationMinutes: number;
   googleCalendarId?: string | null;
   aiVoice?: string;

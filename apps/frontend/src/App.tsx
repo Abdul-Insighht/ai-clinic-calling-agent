@@ -57,6 +57,7 @@ import {
   type BusinessSubscription,
   type CallLogItem,
   type ChannelSettings,
+  type KnowledgeDocumentItem,
   type LeadItem,
   type OutboundCampaign,
   type PerformanceMetrics,
@@ -250,6 +251,13 @@ export function App() {
   const [rescheduling, setRescheduling] = useState(false);
   const [rescheduleError, setRescheduleError] = useState<string | null>(null);
   const [newServiceName, setNewServiceName] = useState('');
+  const [knowledgeDocs, setKnowledgeDocs] = useState<KnowledgeDocumentItem[]>([]);
+  const [selectedIndustryTemplate, setSelectedIndustryTemplate] = useState('clinic');
+  const [docTitle, setDocTitle] = useState('');
+  const [docContent, setDocContent] = useState('');
+  const [docUrl, setDocUrl] = useState('');
+  const [savingDoc, setSavingDoc] = useState(false);
+  const [docError, setDocError] = useState<string | null>(null);
 
   // Voice Playground & Orb state
   const orbControllerRef = useRef<OrbController | null>(null);
@@ -285,6 +293,8 @@ export function App() {
     pricingPolicy: string;
     emergencyPolicy: string;
     greetingMessage: string;
+    industry: string;
+    customInstructions: string;
     aiVoice: string;
     appointmentDurationMinutes: number;
     enforceServiceArea: boolean;
@@ -394,6 +404,8 @@ export function App() {
       pricingPolicy: biz.pricingPolicy,
       emergencyPolicy: biz.emergencyPolicy,
       greetingMessage: biz.greetingMessage ?? '',
+      industry: biz.industry ?? '',
+      customInstructions: biz.customInstructions ?? '',
       aiVoice: biz.aiVoice ?? 'Aoede',
       appointmentDurationMinutes: biz.appointmentDurationMinutes ?? 60,
       enforceServiceArea: Boolean(biz.enforceServiceArea ?? false),
@@ -451,6 +463,13 @@ export function App() {
       }
       if (metricsRes.status === 'fulfilled') {
         setPerfMetrics(metricsRes.value.metrics ?? null);
+      }
+
+      try {
+        const docsRes = await api.listKnowledgeDocs(token);
+        setKnowledgeDocs(Array.isArray(docsRes.docs) ? docsRes.docs : []);
+      } catch {
+        // Ignore docs fetch error
       }
 
       if (user?.role === 'owner' || user?.role === 'admin') {
@@ -802,6 +821,8 @@ export function App() {
         pricingPolicy: profileForm.pricingPolicy.trim(),
         emergencyPolicy: profileForm.emergencyPolicy.trim(),
         greetingMessage: profileForm.greetingMessage.trim(),
+        industry: profileForm.industry.trim(),
+        customInstructions: profileForm.customInstructions.trim(),
         aiVoice: profileForm.aiVoice,
         appointmentDurationMinutes: profileForm.appointmentDurationMinutes,
         enforceServiceArea: profileForm.enforceServiceArea,
@@ -2545,6 +2566,7 @@ export function App() {
             9. KNOWLEDGE BASE (PROFILE, HOURS & SERVICES)
            ======================================================= */}
         {section === 'knowledge' && profileForm && business && (
+          <>
           <form className="card" onSubmit={handleSaveBusiness}>
             <div className="card-header">
               <div>
@@ -2562,6 +2584,160 @@ export function App() {
 
             {saveMessage && <div className="success-box">{saveMessage}</div>}
             {saveError && <div className="error-box">{saveError}</div>}
+
+            {canEdit && (
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 8,
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  padding: '10px 12px',
+                  marginBottom: 14,
+                  borderRadius: 10,
+                  border: '1px solid rgba(56, 189, 248, 0.28)',
+                  background: 'rgba(14, 165, 233, 0.06)',
+                }}
+              >
+                <span style={{ fontSize: 13, fontWeight: 600 }}>1-Click Industry Template:</span>
+                <select
+                  className="select"
+                  style={{ width: 'auto', margin: 0, padding: '6px 10px' }}
+                  value={selectedIndustryTemplate}
+                  onChange={(e) => setSelectedIndustryTemplate(e.target.value)}
+                >
+                  <option value="clinic">Medical / Dental Clinic</option>
+                  <option value="home_services">Home Services (HVAC / Plumbing / Electrical)</option>
+                  <option value="salon">Salon &amp; Spa</option>
+                  <option value="real_estate">Real Estate Agency</option>
+                  <option value="legal">Legal / Tax / Consulting</option>
+                  <option value="agency">IT / Digital Agency</option>
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    const templates: Record<
+                      string,
+                      {
+                        industry: string;
+                        services: string[];
+                        askCallerAddress: boolean;
+                        description: string;
+                        pricingPolicy: string;
+                        emergencyPolicy: string;
+                      }
+                    > = {
+                      clinic: {
+                        industry: 'Medical Clinic',
+                        services: [
+                          'General Consultation',
+                          'Follow-Up Visit',
+                          'Routine Checkup',
+                          'Lab Review',
+                        ],
+                        askCallerAddress: false,
+                        description: `${profileForm.name} — Patient-focused medical clinic offering consultations, preventive care, and follow-up visits.`,
+                        pricingPolicy:
+                          'Share verified consultation fees only; insurance coverage is confirmed at the front desk.',
+                        emergencyPolicy:
+                          'If the caller reports chest pain, severe bleeding, or difficulty breathing, instruct them to hang up and call emergency services immediately.',
+                      },
+                      home_services: {
+                        industry: 'Home Services',
+                        services: [
+                          'Diagnostic & Inspection',
+                          'Repair Service',
+                          'Preventive Maintenance',
+                          'New Installation Estimate',
+                        ],
+                        askCallerAddress: true,
+                        description: `${profileForm.name} — Licensed residential and commercial repair, maintenance, and installation specialists.`,
+                        pricingPolicy:
+                          'Standard diagnostic fee applies; final quote is provided on-site after inspection.',
+                        emergencyPolicy:
+                          'For active flooding, electrical sparking, or gas smell, instruct the caller to evacuate/shut off mains and call emergency services.',
+                      },
+                      salon: {
+                        industry: 'Salon & Spa',
+                        services: [
+                          'Haircut & Styling',
+                          'Color & Highlights',
+                          'Facial & Skincare',
+                          'Manicure & Pedicure',
+                        ],
+                        askCallerAddress: false,
+                        description: `${profileForm.name} — Full-service beauty salon and wellness spa offering personalized styling and skincare treatments.`,
+                        pricingPolicy:
+                          'Share starting service prices only; exact pricing depends on hair length and treatment selection.',
+                        emergencyPolicy:
+                          'For any medical emergency, instruct the caller to contact local emergency services immediately.',
+                      },
+                      real_estate: {
+                        industry: 'Real Estate',
+                        services: [
+                          'Property Viewing',
+                          'Buyer Consultation',
+                          'Seller Valuation',
+                          'Rental Inquiry',
+                        ],
+                        askCallerAddress: false,
+                        description: `${profileForm.name} — Residential and commercial real estate brokerage helping clients buy, sell, and lease properties.`,
+                        pricingPolicy:
+                          'Never quote unverified property prices or commission rates; offer to schedule an agent consultation.',
+                        emergencyPolicy:
+                          'For urgent property safety hazards, instruct the caller to contact emergency services immediately.',
+                      },
+                      legal: {
+                        industry: 'Legal & Consulting',
+                        services: [
+                          'Initial Case Consultation',
+                          'Document Review',
+                          'Tax & Advisory Session',
+                        ],
+                        askCallerAddress: false,
+                        description: `${profileForm.name} — Professional advisory and consultation firm.`,
+                        pricingPolicy:
+                          'Initial consultation terms are confirmed during intake; never give legal or tax advice on the call.',
+                        emergencyPolicy:
+                          'For immediate safety emergencies, instruct the caller to contact local emergency services.',
+                      },
+                      agency: {
+                        industry: 'IT & Digital Agency',
+                        services: [
+                          'Discovery Call',
+                          'AI & Software Consultation',
+                          'Project Scoping',
+                          'Support Review',
+                        ],
+                        askCallerAddress: false,
+                        description: `${profileForm.name} — Technology and digital solutions agency delivering custom software, AI automation, and consulting.`,
+                        pricingPolicy:
+                          'Project pricing depends on scope and requirements; offer to book a discovery call for a tailored estimate.',
+                        emergencyPolicy:
+                          'For critical production outages, capture caller details and mark as urgent for the engineering team.',
+                      },
+                    };
+                    const tpl = templates[selectedIndustryTemplate];
+                    if (!tpl) return;
+                    setProfileForm({
+                      ...profileForm,
+                      industry: tpl.industry,
+                      services: tpl.services,
+                      askCallerAddress: tpl.askCallerAddress,
+                      description: tpl.description,
+                      pricingPolicy: tpl.pricingPolicy,
+                      emergencyPolicy: tpl.emergencyPolicy,
+                    });
+                    setSaveMessage(
+                      `Applied ${tpl.industry} template — click "Save Knowledge Base" to sync.`,
+                    );
+                  }}
+                >
+                  Apply Template
+                </button>
+              </div>
+            )}
 
             <div className="form-grid">
               <div>
@@ -2692,6 +2868,19 @@ export function App() {
               disabled={!canEdit}
               onChange={(e) =>
                 setProfileForm({ ...profileForm, greetingMessage: e.target.value })
+              }
+            />
+
+            <label className="field-label">
+              Custom AI Instructions (Optional — Plain-Language Rules)
+            </label>
+            <textarea
+              className="textarea"
+              placeholder="e.g. Always ask if the caller is a new or returning customer. Mention our weekend discount when asked about pricing."
+              value={profileForm.customInstructions}
+              disabled={!canEdit}
+              onChange={(e) =>
+                setProfileForm({ ...profileForm, customInstructions: e.target.value })
               }
             />
 
@@ -2852,6 +3041,205 @@ export function App() {
               </div>
             )}
           </form>
+
+          <div className="card" style={{ marginTop: 16 }}>
+            <div className="card-header">
+              <div>
+                <h3>Knowledge Documents &amp; Website Import</h3>
+                <div className="muted">
+                  Upload text brochures, price lists, or import a website page so your AI answers
+                  company-specific questions accurately.
+                </div>
+              </div>
+            </div>
+
+            {docError && <div className="error-box">{docError}</div>}
+
+            {canEdit && (
+              <div style={{ display: 'grid', gap: 12, marginBottom: 16 }}>
+                <div className="form-grid">
+                  <div>
+                    <label className="field-label">Import From Website URL</label>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <input
+                        className="input"
+                        style={{ margin: 0 }}
+                        placeholder="https://yourbusiness.com/services"
+                        value={docUrl}
+                        onChange={(e) => setDocUrl(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={savingDoc || !docUrl.trim()}
+                        onClick={async () => {
+                          if (!token || !docUrl.trim()) return;
+                          setSavingDoc(true);
+                          setDocError(null);
+                          try {
+                            const res = await api.addKnowledgeDoc(token, {
+                              sourceType: 'url',
+                              url: docUrl.trim(),
+                            });
+                            setKnowledgeDocs((prev) => [res.doc, ...prev]);
+                            setDocUrl('');
+                          } catch (err) {
+                            setDocError(
+                              err instanceof Error ? err.message : 'Failed to import URL',
+                            );
+                          } finally {
+                            setSavingDoc(false);
+                          }
+                        }}
+                      >
+                        {savingDoc ? 'Importing...' : 'Import URL'}
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="field-label">Upload Text / Markdown / CSV File</label>
+                    <input
+                      className="input"
+                      style={{ margin: 0 }}
+                      type="file"
+                      accept=".txt,.md,.csv,.json"
+                      disabled={savingDoc}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file || !token) return;
+                        setSavingDoc(true);
+                        setDocError(null);
+                        try {
+                          const text = await file.text();
+                          const res = await api.addKnowledgeDoc(token, {
+                            title: file.name,
+                            sourceType: 'file',
+                            content: text.slice(0, 12000),
+                          });
+                          setKnowledgeDocs((prev) => [res.doc, ...prev]);
+                        } catch (err) {
+                          setDocError(err instanceof Error ? err.message : 'Failed to upload file');
+                        } finally {
+                          setSavingDoc(false);
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="field-label">Or Paste Business Notes / Price List</label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr auto', gap: 8 }}>
+                    <input
+                      className="input"
+                      style={{ margin: 0 }}
+                      placeholder="Title (e.g. Pricing Sheet)"
+                      value={docTitle}
+                      onChange={(e) => setDocTitle(e.target.value)}
+                    />
+                    <input
+                      className="input"
+                      style={{ margin: 0 }}
+                      placeholder="Paste key details, policies, or service pricing..."
+                      value={docContent}
+                      onChange={(e) => setDocContent(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={savingDoc || !docContent.trim()}
+                      onClick={async () => {
+                        if (!token || !docContent.trim()) return;
+                        setSavingDoc(true);
+                        setDocError(null);
+                        try {
+                          const res = await api.addKnowledgeDoc(token, {
+                            title: docTitle.trim() || 'Business Note',
+                            sourceType: 'text',
+                            content: docContent.trim(),
+                          });
+                          setKnowledgeDocs((prev) => [res.doc, ...prev]);
+                          setDocTitle('');
+                          setDocContent('');
+                        } catch (err) {
+                          setDocError(err instanceof Error ? err.message : 'Failed to add note');
+                        } finally {
+                          setSavingDoc(false);
+                        }
+                      }}
+                    >
+                      <Plus size={14} /> Add Note
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {knowledgeDocs.length === 0 ? (
+              <p className="muted" style={{ margin: 0 }}>
+                No documents imported yet. Add a website page, text file, or note above.
+              </p>
+            ) : (
+              <div style={{ display: 'grid', gap: 8 }}>
+                {knowledgeDocs.map((doc) => (
+                  <div
+                    key={doc.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 12,
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      border: '1px solid rgba(148, 163, 184, 0.2)',
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                        {doc.title}{' '}
+                        <span className="badge" style={{ marginLeft: 6, textTransform: 'uppercase' }}>
+                          {doc.sourceType}
+                        </span>
+                      </div>
+                      <div
+                        className="muted"
+                        style={{
+                          fontSize: 12,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          maxWidth: 680,
+                        }}
+                      >
+                        {doc.content}
+                      </div>
+                    </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={async () => {
+                          if (!token) return;
+                          try {
+                            await api.deleteKnowledgeDoc(token, doc.id);
+                            setKnowledgeDocs((prev) => prev.filter((d) => d.id !== doc.id));
+                          } catch (err) {
+                            setDocError(
+                              err instanceof Error ? err.message : 'Failed to delete document',
+                            );
+                          }
+                        }}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          </>
         )}
 
         {/* =======================================================
@@ -2887,6 +3275,160 @@ export function App() {
 
             {saveMessage && <div className="success-box">{saveMessage}</div>}
             {saveError && <div className="error-box">{saveError}</div>}
+
+            {canEdit && (
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 8,
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  padding: '10px 12px',
+                  marginBottom: 14,
+                  borderRadius: 10,
+                  border: '1px solid rgba(56, 189, 248, 0.28)',
+                  background: 'rgba(14, 165, 233, 0.06)',
+                }}
+              >
+                <span style={{ fontSize: 13, fontWeight: 600 }}>1-Click Industry Template:</span>
+                <select
+                  className="select"
+                  style={{ width: 'auto', margin: 0, padding: '6px 10px' }}
+                  value={selectedIndustryTemplate}
+                  onChange={(e) => setSelectedIndustryTemplate(e.target.value)}
+                >
+                  <option value="clinic">Medical / Dental Clinic</option>
+                  <option value="home_services">Home Services (HVAC / Plumbing / Electrical)</option>
+                  <option value="salon">Salon &amp; Spa</option>
+                  <option value="real_estate">Real Estate Agency</option>
+                  <option value="legal">Legal / Tax / Consulting</option>
+                  <option value="agency">IT / Digital Agency</option>
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    const templates: Record<
+                      string,
+                      {
+                        industry: string;
+                        services: string[];
+                        askCallerAddress: boolean;
+                        description: string;
+                        pricingPolicy: string;
+                        emergencyPolicy: string;
+                      }
+                    > = {
+                      clinic: {
+                        industry: 'Medical Clinic',
+                        services: [
+                          'General Consultation',
+                          'Follow-Up Visit',
+                          'Routine Checkup',
+                          'Lab Review',
+                        ],
+                        askCallerAddress: false,
+                        description: `${profileForm.name} — Patient-focused medical clinic offering consultations, preventive care, and follow-up visits.`,
+                        pricingPolicy:
+                          'Share verified consultation fees only; insurance coverage is confirmed at the front desk.',
+                        emergencyPolicy:
+                          'If the caller reports chest pain, severe bleeding, or difficulty breathing, instruct them to hang up and call emergency services immediately.',
+                      },
+                      home_services: {
+                        industry: 'Home Services',
+                        services: [
+                          'Diagnostic & Inspection',
+                          'Repair Service',
+                          'Preventive Maintenance',
+                          'New Installation Estimate',
+                        ],
+                        askCallerAddress: true,
+                        description: `${profileForm.name} — Licensed residential and commercial repair, maintenance, and installation specialists.`,
+                        pricingPolicy:
+                          'Standard diagnostic fee applies; final quote is provided on-site after inspection.',
+                        emergencyPolicy:
+                          'For active flooding, electrical sparking, or gas smell, instruct the caller to evacuate/shut off mains and call emergency services.',
+                      },
+                      salon: {
+                        industry: 'Salon & Spa',
+                        services: [
+                          'Haircut & Styling',
+                          'Color & Highlights',
+                          'Facial & Skincare',
+                          'Manicure & Pedicure',
+                        ],
+                        askCallerAddress: false,
+                        description: `${profileForm.name} — Full-service beauty salon and wellness spa offering personalized styling and skincare treatments.`,
+                        pricingPolicy:
+                          'Share starting service prices only; exact pricing depends on hair length and treatment selection.',
+                        emergencyPolicy:
+                          'For any medical emergency, instruct the caller to contact local emergency services immediately.',
+                      },
+                      real_estate: {
+                        industry: 'Real Estate',
+                        services: [
+                          'Property Viewing',
+                          'Buyer Consultation',
+                          'Seller Valuation',
+                          'Rental Inquiry',
+                        ],
+                        askCallerAddress: false,
+                        description: `${profileForm.name} — Residential and commercial real estate brokerage helping clients buy, sell, and lease properties.`,
+                        pricingPolicy:
+                          'Never quote unverified property prices or commission rates; offer to schedule an agent consultation.',
+                        emergencyPolicy:
+                          'For urgent property safety hazards, instruct the caller to contact emergency services immediately.',
+                      },
+                      legal: {
+                        industry: 'Legal & Consulting',
+                        services: [
+                          'Initial Case Consultation',
+                          'Document Review',
+                          'Tax & Advisory Session',
+                        ],
+                        askCallerAddress: false,
+                        description: `${profileForm.name} — Professional advisory and consultation firm.`,
+                        pricingPolicy:
+                          'Initial consultation terms are confirmed during intake; never give legal or tax advice on the call.',
+                        emergencyPolicy:
+                          'For immediate safety emergencies, instruct the caller to contact local emergency services.',
+                      },
+                      agency: {
+                        industry: 'IT & Digital Agency',
+                        services: [
+                          'Discovery Call',
+                          'AI & Software Consultation',
+                          'Project Scoping',
+                          'Support Review',
+                        ],
+                        askCallerAddress: false,
+                        description: `${profileForm.name} — Technology and digital solutions agency delivering custom software, AI automation, and consulting.`,
+                        pricingPolicy:
+                          'Project pricing depends on scope and requirements; offer to book a discovery call for a tailored estimate.',
+                        emergencyPolicy:
+                          'For critical production outages, capture caller details and mark as urgent for the engineering team.',
+                      },
+                    };
+                    const tpl = templates[selectedIndustryTemplate];
+                    if (!tpl) return;
+                    setProfileForm({
+                      ...profileForm,
+                      industry: tpl.industry,
+                      services: tpl.services,
+                      askCallerAddress: tpl.askCallerAddress,
+                      description: tpl.description,
+                      pricingPolicy: tpl.pricingPolicy,
+                      emergencyPolicy: tpl.emergencyPolicy,
+                    });
+                    setSaveMessage(
+                      `Applied ${tpl.industry} template — click "Save Knowledge Base" to sync.`,
+                    );
+                  }}
+                >
+                  Apply Template
+                </button>
+              </div>
+            )}
 
             <div className="two-col-grid" style={{ marginBottom: 16 }}>
               <div className="toggle-row" style={{ marginBottom: 0 }}>

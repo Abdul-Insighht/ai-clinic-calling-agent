@@ -155,11 +155,11 @@ ${languagePolicySection}
 - Once complete, ask if they need anything else and close warmly.
 - SERVICE DISCOVERY (1-2 questions, ONE per turn, before booking):
   - Use ONLY listed services; if unlisted, politely say it is not offered.
-  - First ask what problem or symptoms they face, then recommend the best matching service from Services instead of reading a menu.
+  - First ask what they need help with or which service they are looking for, then recommend the best matching service from Services instead of reading a menu.
   - Ask 1 brief clarifying question without diagnosing, then offer to check slots.${formatServiceGuidance(business)}
 
 4. BUSINESS KNOWLEDGE RULES
-- Business: ${business.name} — ${business.description}
+- Business: ${business.name}${business.industry ? ` (${business.industry})` : ''} — ${business.description}
 - Location: ${business.location} | Service areas: ${business.serviceAreas.join(', ')}
 - Services: ${business.services.join(', ')}
 - Hours: ${formatHours(business.hours)}${
@@ -171,6 +171,17 @@ ${languagePolicySection}
 - Never fabricate details. Answer direct services and hours questions immediately from the list above.${
     business.faqs && business.faqs.length > 0
       ? `\n- Business FAQs:\n${business.faqs.map((f) => `  - Q: ${f.question} | A: ${f.answer}`).join('\n')}`
+      : ''
+  }${
+    business.knowledgeDocs && business.knowledgeDocs.length > 0
+      ? `\n- Reference Knowledge Documents:\n${business.knowledgeDocs
+          .map((d) => `  - [${d.title}]: ${d.content.slice(0, 900)}`)
+          .join('\n')
+          .slice(0, 3200)}`
+      : ''
+  }${
+    business.customInstructions?.trim()
+      ? `\n- Custom Business Instructions:\n  ${business.customInstructions.trim()}`
       : ''
   }
 

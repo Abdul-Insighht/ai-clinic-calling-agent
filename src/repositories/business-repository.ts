@@ -74,13 +74,15 @@ export class PostgresBusinessRepository implements BusinessRepository {
         supported_languages?: string[] | null;
         faqs_json?: Array<{ question: string; answer: string }> | null;
         greeting_message?: string | null;
+        industry?: string | null;
+        custom_instructions?: string | null;
       }>(
         `
         SELECT id, name, receptionist_name, description, location, timezone,
                emergency_policy, pricing_policy, default_appointment_duration_minutes,
                google_calendar_id, ai_voice, ai_model,
                enforce_service_area, ask_caller_address, supported_languages, faqs_json,
-               greeting_message
+               greeting_message, industry, custom_instructions
         FROM businesses
         WHERE id = $1
         LIMIT 1
@@ -93,7 +95,7 @@ export class PostgresBusinessRepository implements BusinessRepository {
         return null;
       }
 
-      const [hoursResult, servicesResult, areasResult, pricingResult] = await Promise.all([
+      const [hoursResult, servicesResult, areasResult, pricingResult, docsResult] = await Promise.all([
         client.query<{
           day_of_week: number;
           open_time: string | null;
@@ -153,6 +155,24 @@ export class PostgresBusinessRepository implements BusinessRepository {
           `,
           [context.businessId],
         ),
+        client
+          .query<{
+            id: string;
+            title: string;
+            source_type: 'text' | 'file' | 'url';
+            content: string;
+            created_at: Date;
+          }>(
+            `
+            SELECT id, title, source_type, content, created_at
+            FROM aibitsol.knowledge_documents
+            WHERE business_id = $1
+            ORDER BY created_at DESC
+            LIMIT 15
+            `,
+            [context.businessId],
+          )
+          .catch(() => ({ rows: [] })),
       ]);
 
       const structuredHours: BusinessHoursEntry[] = hoursResult.rows.map((item) => ({
@@ -287,6 +307,21 @@ export class PostgresBusinessRepository implements BusinessRepository {
           : {}),
         ...(faqs.length > 0 ? { faqs } : {}),
         ...(row.greeting_message?.trim() ? { greetingMessage: row.greeting_message.trim() } : {}),
+        ...(row.industry?.trim() ? { industry: row.industry.trim() } : {}),
+        ...(row.custom_instructions?.trim()
+          ? { customInstructions: row.custom_instructions.trim() }
+          : {}),
+        ...(docsResult.rows.length > 0
+          ? {
+              knowledgeDocs: docsResult.rows.map((d) => ({
+                id: d.id,
+                title: d.title,
+                sourceType: d.source_type,
+                content: d.content,
+                createdAt: d.created_at.toISOString(),
+              })),
+            }
+          : {}),
         ...(organizationSpec ? { organizationSpec } : {}),
       };
     }, this.pool ?? getDbPool());

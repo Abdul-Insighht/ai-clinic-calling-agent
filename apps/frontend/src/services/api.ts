@@ -67,6 +67,14 @@ export type BusinessSubscription = {
   minutesUsedThisMonth: number;
 };
 
+export type KnowledgeDocumentItem = {
+  id: string;
+  title: string;
+  sourceType: 'text' | 'file' | 'url';
+  content: string;
+  createdAt: string;
+};
+
 export type BusinessProfile = {
   name: string;
   receptionistName: string;
@@ -79,6 +87,9 @@ export type BusinessProfile = {
   emergencyPolicy: string;
   pricingPolicy: string;
   greetingMessage?: string;
+  industry?: string;
+  customInstructions?: string;
+  knowledgeDocs?: KnowledgeDocumentItem[];
   appointmentDurationMinutes?: number;
   aiVoice?: string;
   aiModel?: string;
@@ -377,6 +388,26 @@ export const api = {
         method: 'PATCH',
         body: JSON.stringify(updates),
       },
+      token,
+    ),
+
+  listKnowledgeDocs: (token: string) =>
+    request<{ docs: KnowledgeDocumentItem[] }>('/api/v1/knowledge/docs', {}, token),
+
+  addKnowledgeDoc: (
+    token: string,
+    payload: { title?: string; sourceType: 'text' | 'file' | 'url'; content?: string; url?: string },
+  ) =>
+    request<{ doc: KnowledgeDocumentItem }>(
+      '/api/v1/knowledge/docs',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token,
+    ),
+
+  deleteKnowledgeDoc: (token: string, id: string) =>
+    request<{ ok: boolean }>(
+      `/api/v1/knowledge/docs/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
       token,
     ),
 
