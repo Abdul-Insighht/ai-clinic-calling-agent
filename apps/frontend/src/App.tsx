@@ -568,6 +568,33 @@ export function App() {
     }
   }
 
+  function handleExportLeadsCsv(rows: LeadItem[]) {
+    const headers = ['Customer', 'Phone', 'Location', 'Preferred Time', 'Reason', 'Status'];
+    const escapeCsv = (val: string) => `"${String(val).replace(/"/g, '""')}"`;
+    const lines = [
+      headers.join(','),
+      ...rows.map((l) =>
+        [
+          l.customerName,
+          l.phoneE164,
+          l.location ?? '',
+          l.preferredTime ?? '',
+          l.reason,
+          l.status,
+        ]
+          .map(escapeCsv)
+          .join(','),
+      ),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `voxdesk-leads-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   function handleExportAppointmentsCsv(rows: BookedAppointmentItem[]) {
     const escapeCsv = (val: string | null | undefined) => {
       const s = String(val ?? '');
@@ -2367,6 +2394,15 @@ export function App() {
                   Trigger instant outbound follow-up calls directly from captured leads
                 </div>
               </div>
+              {leads.length > 0 && (
+                <button
+                  className="btn btn-secondary btn-sm"
+                  type="button"
+                  onClick={() => handleExportLeadsCsv(leads)}
+                >
+                  <Download size={14} /> Export CSV
+                </button>
+              )}
             </div>
             {leads.length === 0 ? (
               <p className="muted">No leads captured yet for this business.</p>
@@ -2469,8 +2505,8 @@ export function App() {
                   <thead>
                     <tr>
                       <th>Direction</th>
-                      <th>Room / Session</th>
-                      <th>Outcome / Booking</th>
+                      <th>Session</th>
+                      <th>Outcome</th>
                       <th>Status</th>
                       <th>Started At</th>
                       <th>Duration</th>
@@ -2501,18 +2537,20 @@ export function App() {
                             </span>
                           </td>
                           <td>
-                            <code style={{ color: 'var(--accent)', fontSize: 12.5 }}>
-                              {call.roomName}
-                            </code>
+                            <span
+                              title={call.roomName}
+                              style={{ color: 'var(--accent)', fontWeight: 600, fontSize: 13 }}
+                            >
+                              Session {(call.roomName.split('-').pop() || call.id.slice(0, 8)).toUpperCase()}
+                            </span>
                           </td>
                           <td>
                             {linkedAppt ? (
-                              <span className="badge badge-ok" style={{ fontFamily: 'monospace' }}>
-                                {linkedAppt.bookingCode || `BK${linkedAppt.id.slice(0, 6).toUpperCase()}`}{' '}
-                                · {linkedAppt.customerName}
+                              <span className="badge badge-ok">
+                                Booked · {linkedAppt.customerName}
                               </span>
                             ) : (
-                              <span className="muted">Inquiry / No booking</span>
+                              <span className="muted">General Inquiry</span>
                             )}
                           </td>
                           <td>

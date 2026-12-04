@@ -16,6 +16,9 @@ export function AnalyticsTab({ perfMetrics, appointments, calls, leads }: Analyt
   const callBookedCount = appointments.filter((a) => Boolean(a.callId)).length;
   const conversionPct =
     calls.length > 0 ? Math.min(100, Math.round((callBookedCount / calls.length) * 100)) : 0;
+  const totalCallMinutes = Math.round(
+    calls.reduce((sum, c) => sum + (c.durationSeconds ?? 0), 0) / 60,
+  );
 
   return (
     <>
@@ -76,6 +79,12 @@ export function AnalyticsTab({ perfMetrics, appointments, calls, leads }: Analyt
               <span>Voice Runtime Engine</span>
               <span className="badge badge-accent">LiveKit Cloud WebRTC</span>
             </div>
+            <div className="status-line-row">
+              <span>Total Call Volume</span>
+              <strong>
+                {calls.length} calls ({totalCallMinutes} min)
+              </strong>
+            </div>
           </div>
         </div>
 
@@ -91,7 +100,7 @@ export function AnalyticsTab({ perfMetrics, appointments, calls, leads }: Analyt
                 <div
                   className="progress-fill ok"
                   style={{
-                    width: `${calls.length > 0 ? Math.min(100, Math.round((callBookedCount / Math.max(calls.length, 1)) * 100)) : 20}%`,
+                    width: `${calls.length > 0 ? Math.min(100, Math.round((callBookedCount / Math.max(calls.length, 1)) * 100)) : 0}%`,
                   }}
                 />
               </div>
