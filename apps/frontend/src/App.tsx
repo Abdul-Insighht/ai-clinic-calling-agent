@@ -54,6 +54,7 @@ import {
   type AvailableSlot,
   type BookedAppointmentItem,
   type BusinessProfile,
+  type BusinessSubscription,
   type CallLogItem,
   type ChannelSettings,
   type LeadItem,
@@ -226,6 +227,7 @@ export function App() {
   const [teamError, setTeamError] = useState<string | null>(null);
 
   const [business, setBusiness] = useState<BusinessProfile | null>(null);
+  const [subscription, setSubscription] = useState<BusinessSubscription | null>(null);
   const [appointments, setAppointments] = useState<BookedAppointmentItem[]>([]);
   const [calls, setCalls] = useState<CallLogItem[]>([]);
   const [slots, setSlots] = useState<AvailableSlot[]>([]);
@@ -421,6 +423,7 @@ export function App() {
 
       if (bizRes.status === 'fulfilled' && bizRes.value.business) {
         setBusiness(bizRes.value.business);
+        setSubscription(bizRes.value.subscription ?? null);
         syncProfileForm(bizRes.value.business);
       }
       if (apptsRes.status === 'fulfilled') {
@@ -1635,6 +1638,30 @@ export function App() {
                         : 'Not configured'}
                     </span>
                   </div>
+                  {subscription && (
+                    <div className="status-line-row">
+                      <div className="status-line-left">
+                        <span className="status-dot" />
+                        <span>
+                          Plan Quota (
+                          <span style={{ textTransform: 'capitalize' }}>
+                            {subscription.planTier}
+                          </span>
+                          )
+                        </span>
+                      </div>
+                      <span
+                        className={
+                          subscription.monthlyMinuteLimit > 0 &&
+                          subscription.minutesUsedThisMonth >= subscription.monthlyMinuteLimit * 0.8
+                            ? 'badge badge-danger'
+                            : 'muted'
+                        }
+                      >
+                        {subscription.minutesUsedThisMonth} / {subscription.monthlyMinuteLimit} min
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

@@ -517,7 +517,54 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
     protectedRoutes.get('/api/v1/business', async (req) => {
       const context = getBusinessContext(req);
       const profile = await businessService.getBusinessProfile(context);
-      return { business: profile };
+      let subscription: {
+        status: string;
+        planTier: string;
+        monthlyMinuteLimit: number;
+        minutesUsedThisMonth: number;
+      } = {
+        status: 'active',
+        planTier: 'starter',
+        monthlyMinuteLimit: 300,
+        minutesUsedThisMonth: 0,
+      };
+      if (isPostgres) {
+        try {
+          const pool = getDbPool();
+          const subRes = await pool.query<{
+            status: string;
+            plan_tier: string;
+            monthly_minute_limit: number;
+            seconds_this_month: string;
+          }>(
+            `SELECT
+              b.status,
+              b.plan_tier,
+              b.monthly_minute_limit,
+              COALESCE((
+                SELECT SUM(c.duration_seconds)
+                FROM aibitsol.calls c
+                WHERE c.business_id = b.id
+                  AND c.started_at >= date_trunc('month', NOW())
+              ), 0)::text AS seconds_this_month
+            FROM aibitsol.businesses b
+            WHERE b.id = $1`,
+            [context.businessId],
+          );
+          const row = subRes.rows[0];
+          if (row) {
+            subscription = {
+              status: row.status,
+              planTier: row.plan_tier,
+              monthlyMinuteLimit: row.monthly_minute_limit,
+              minutesUsedThisMonth: Math.round(Number(row.seconds_this_month || '0') / 60),
+            };
+          }
+        } catch {
+          // Keep safe default subscription summary if table/query unavailable
+        }
+      }
+      return { business: profile, subscription };
     });
 
     protectedRoutes.patch(

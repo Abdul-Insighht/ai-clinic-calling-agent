@@ -60,6 +60,13 @@ export type SuperAdminCallItem = {
   durationSeconds: number | null;
 };
 
+export type BusinessSubscription = {
+  status: string;
+  planTier: string;
+  monthlyMinuteLimit: number;
+  minutesUsedThisMonth: number;
+};
+
 export type BusinessProfile = {
   name: string;
   receptionistName: string;
@@ -344,7 +351,11 @@ export const api = {
   getHealth: () => request<{ status: string }>('/health/ready'),
 
   getBusiness: (token: string) =>
-    request<{ business: BusinessProfile }>('/api/v1/business', {}, token),
+    request<{ business: BusinessProfile; subscription?: BusinessSubscription }>(
+      '/api/v1/business',
+      {},
+      token,
+    ),
 
   updateBusiness: (token: string, updates: Partial<BusinessProfile>) =>
     request<{ business: BusinessProfile }>(
