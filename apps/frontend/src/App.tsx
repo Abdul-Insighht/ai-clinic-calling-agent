@@ -866,7 +866,8 @@ export function App() {
     );
   }
 
-  const canEdit = user?.role === 'owner' || user?.role === 'admin';
+  const isInspectMode = Boolean(user?.impersonatedBy);
+  const canEdit = !isInspectMode && (user?.role === 'owner' || user?.role === 'admin');
 
   if (!token || !user) {
     const onSubmitAuth =
@@ -1265,7 +1266,11 @@ export function App() {
             }}
           >
             <div style={{ fontSize: 13, fontWeight: 600 }}>
-              Support Inspect Mode: Viewing <strong>{business?.name ?? 'Client Workspace'}</strong>
+              Read-Only Support Inspect Mode: Viewing{' '}
+              <strong>{business?.name ?? 'Client Workspace'}</strong>{' '}
+              <span className="muted" style={{ fontSize: 12 }}>
+                (Data edits disabled — use Super Admin Edit for account details; Test Call is enabled)
+              </span>
             </div>
             <button
               type="button"
@@ -2919,9 +2924,11 @@ export function App() {
                 <div className="muted">Role-based access control for your organization</div>
               </div>
             </div>
-            {user.role === 'staff' ? (
+            {user.role === 'staff' || isInspectMode ? (
               <p className="muted">
-                Only organization owners and admins can view or manage team members.
+                {isInspectMode
+                  ? 'Team management is read-only in Support Inspect Mode.'
+                  : 'Only organization owners and admins can view or manage team members.'}
               </p>
             ) : (
               <>

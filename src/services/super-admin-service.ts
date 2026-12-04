@@ -81,6 +81,12 @@ export type CreateClientBusinessInput = {
 };
 
 export type UpdateClientBusinessInput = {
+  businessName?: string | undefined;
+  location?: string | undefined;
+  timezone?: string | undefined;
+  aiVoice?: string | undefined;
+  ownerFullName?: string | undefined;
+  ownerEmail?: string | undefined;
   status?: TenantStatus | undefined;
   planTier?: PlanTier | undefined;
   monthlyMinuteLimit?: number | undefined;
@@ -407,25 +413,80 @@ export class PostgresSuperAdminService implements SuperAdminService {
     input: UpdateClientBusinessInput,
   ): Promise<SuperAdminBusinessSummary | null> {
     const pool = this.pool ?? getDbPool();
-    const res = await pool.query<{ id: string }>(
-      `
-      UPDATE aibitsol.businesses
-      SET status = COALESCE($2, status),
-          plan_tier = COALESCE($3, plan_tier),
-          monthly_minute_limit = COALESCE($4, monthly_minute_limit),
-          updated_at = NOW()
-      WHERE id = $1
-      RETURNING id
-      `,
-      [businessId, input.status ?? null, input.planTier ?? null, input.monthlyMinuteLimit ?? null],
-    );
-    if (res.rows.length === 0) return null;
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const res = await client.query<{ id: string }>(
+        `
+        UPDATE aibitsol.businesses
+        SET name = COALESCE($2, name),
+            location = COALESCE($3, location),
+            timezone = COALESCE($4, timezone),
+            ai_voice = COALESCE($5, ai_voice),
+            status = COALESCE($6, status),
+            plan_tier = COALESCE($7, plan_tier),
+            monthly_minute_limit = COALESCE($8, monthly_minute_limit),
+            updated_at = NOW()
+        WHERE id = $1
+        RETURNING id
+        `,
+        [
+          businessId,
+          input.businessName?.trim() || null,
+          input.location?.trim() || null,
+          input.timezone?.trim() || null,
+          input.aiVoice?.trim() || null,
+          input.status ?? null,
+          input.planTier ?? null,
+          input.monthlyMinuteLimit ?? null,
+        ],
+      );
+      if (res.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+
+      if (input.ownerFullName?.trim() || input.ownerEmail?.trim()) {
+        await client.query(
+          `
+          UPDATE aibitsol.users
+          SET full_name = COALESCE($2, full_name),
+              email = COALESCE($3, email),
+              updated_at = NOW()
+          WHERE id = (
+            SELECT id FROM aibitsol.users
+            WHERE business_id = $1 AND role IN ('owner', 'admin')
+            ORDER BY (role = 'owner') DESC, created_at ASC
+            LIMIT 1
+          )
+          `,
+          [
+            businessId,
+            input.ownerFullName?.trim() || null,
+            input.ownerEmail?.trim().toLowerCase() || null,
+          ],
+        );
+      }
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
 
     await this.recordAuditLog({
       actorUserId: input.actorUserId,
       targetBusinessId: businessId,
       action: 'business.updated',
       details: {
+        ...(input.businessName ? { businessName: input.businessName.trim() } : {}),
+        ...(input.location ? { location: input.location.trim() } : {}),
+        ...(input.timezone ? { timezone: input.timezone.trim() } : {}),
+        ...(input.aiVoice ? { aiVoice: input.aiVoice.trim() } : {}),
+        ...(input.ownerFullName ? { ownerFullName: input.ownerFullName.trim() } : {}),
+        ...(input.ownerEmail ? { ownerEmail: input.ownerEmail.trim().toLowerCase() } : {}),
         ...(input.status ? { status: input.status } : {}),
         ...(input.planTier ? { planTier: input.planTier } : {}),
         ...(input.monthlyMinuteLimit ? { monthlyMinuteLimit: input.monthlyMinuteLimit } : {}),
@@ -682,6 +743,12 @@ export class InMemorySuperAdminService implements SuperAdminService {
   ): Promise<SuperAdminBusinessSummary | null> {
     const target = this.businesses.find((b) => b.id === businessId);
     if (!target) return null;
+    if (input.businessName?.trim()) target.name = input.businessName.trim();
+    if (input.location?.trim()) target.location = input.location.trim();
+    if (input.timezone?.trim()) target.timezone = input.timezone.trim();
+    if (input.aiVoice?.trim()) target.aiVoice = input.aiVoice.trim();
+    if (input.ownerFullName?.trim()) target.ownerName = input.ownerFullName.trim();
+    if (input.ownerEmail?.trim()) target.ownerEmail = input.ownerEmail.trim().toLowerCase();
     if (input.status) target.status = input.status;
     if (input.planTier) target.planTier = input.planTier;
     if (input.monthlyMinuteLimit) target.monthlyMinuteLimit = input.monthlyMinuteLimit;

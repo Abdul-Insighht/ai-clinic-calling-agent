@@ -309,6 +309,12 @@ export const api = {
     token: string,
     businessId: string,
     payload: {
+      businessName?: string;
+      location?: string;
+      timezone?: string;
+      aiVoice?: string;
+      ownerFullName?: string;
+      ownerEmail?: string;
       status?: SuperAdminBusinessSummary['status'];
       planTier?: SuperAdminBusinessSummary['planTier'];
       monthlyMinuteLimit?: number;

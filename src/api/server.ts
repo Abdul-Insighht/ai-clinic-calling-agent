@@ -134,7 +134,7 @@ function getBusinessContext(req: FastifyRequest): BusinessContext {
   };
 }
 
-function requireRole(allowed: UserRole[]) {
+function requireRole(allowed: UserRole[], options?: { blockImpersonatedWrites?: boolean }) {
   return async (req: FastifyRequest, reply: FastifyReply) => {
     if (!req.auth) {
       return reply.code(401).send({ error: 'UNAUTHORIZED' });
@@ -142,7 +142,22 @@ function requireRole(allowed: UserRole[]) {
     if (!allowed.includes(req.auth.role)) {
       return reply.code(403).send({ error: 'FORBIDDEN', message: 'Insufficient permissions.' });
     }
+    if (options?.blockImpersonatedWrites && req.auth.impersonatedBy) {
+      return reply.code(403).send({
+        error: 'READ_ONLY_INSPECT_MODE',
+        message: 'Inspect mode is read-only. Use Super Admin Edit to modify account settings.',
+      });
+    }
   };
+}
+
+async function blockImpersonatedWrite(req: FastifyRequest, reply: FastifyReply) {
+  if (req.auth?.impersonatedBy) {
+    return reply.code(403).send({
+      error: 'READ_ONLY_INSPECT_MODE',
+      message: 'Inspect mode is read-only. Use Super Admin Edit to modify account settings.',
+    });
+  }
 }
 
 export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyInstance> {
@@ -570,7 +585,7 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
 
     protectedRoutes.patch(
       '/api/v1/business',
-      { preHandler: requireRole(['owner', 'admin']) },
+      { preHandler: requireRole(['owner', 'admin'], { blockImpersonatedWrites: true }) },
       async (req, reply) => {
         const schema = z.object({
           name: z.string().min(1).optional(),
@@ -730,7 +745,10 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
       return { appointments };
     });
 
-    protectedRoutes.post('/api/v1/appointments/:id/cancel', async (req, reply) => {
+    protectedRoutes.post(
+      '/api/v1/appointments/:id/cancel',
+      { preHandler: blockImpersonatedWrite },
+      async (req, reply) => {
       const params = z.object({ id: z.string().min(1) }).safeParse(req.params);
       if (!params.success) {
         return reply.code(400).send({ error: 'INVALID_APPOINTMENT_ID' });
@@ -745,7 +763,10 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
       return { appointment: cancelled };
     });
 
-    protectedRoutes.post('/api/v1/appointments/:id/reschedule', async (req, reply) => {
+    protectedRoutes.post(
+      '/api/v1/appointments/:id/reschedule',
+      { preHandler: blockImpersonatedWrite },
+      async (req, reply) => {
       const params = z.object({ id: z.string().min(1) }).safeParse(req.params);
       const body = z.object({ slotId: z.string().min(1) }).safeParse(req.body);
       if (!params.success || !body.success) {
@@ -823,7 +844,10 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
       return { channels };
     });
 
-    protectedRoutes.put('/api/v1/workspace/channels', async (req, reply) => {
+    protectedRoutes.put(
+      '/api/v1/workspace/channels',
+      { preHandler: blockImpersonatedWrite },
+      async (req, reply) => {
       const schema = z.object({
         inboundPhone: z.string(),
         outboundCallerId: z.string(),
@@ -848,7 +872,10 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
       return { campaigns: Array.isArray(campaigns) ? campaigns : null };
     });
 
-    protectedRoutes.put('/api/v1/workspace/campaigns', async (req, reply) => {
+    protectedRoutes.put(
+      '/api/v1/workspace/campaigns',
+      { preHandler: blockImpersonatedWrite },
+      async (req, reply) => {
       const schema = z.object({
         campaigns: z.array(
           z.object({
@@ -1000,7 +1027,7 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
 
     protectedRoutes.post(
       '/api/v1/team/invite',
-      { preHandler: requireRole(['owner', 'admin']) },
+      { preHandler: requireRole(['owner', 'admin'], { blockImpersonatedWrites: true }) },
       async (req, reply) => {
         const parsed = inviteTeamSchema.safeParse(req.body);
         if (!parsed.success) {
@@ -1039,7 +1066,7 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
 
     protectedRoutes.patch(
       '/api/v1/team/:id',
-      { preHandler: requireRole(['owner', 'admin']) },
+      { preHandler: requireRole(['owner', 'admin'], { blockImpersonatedWrites: true }) },
       async (req, reply) => {
         const { id } = req.params as { id: string };
         const body = z.object({ isActive: z.boolean() }).safeParse(req.body);
@@ -1129,6 +1156,12 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
       async (req, reply) => {
         const { id } = req.params as { id: string };
         const schema = z.object({
+          businessName: z.string().trim().min(2).max(120).optional(),
+          location: z.string().trim().min(2).max(120).optional(),
+          timezone: z.string().trim().min(3).max(80).optional(),
+          aiVoice: z.string().trim().min(1).max(60).optional(),
+          ownerFullName: z.string().trim().min(2).max(120).optional(),
+          ownerEmail: z.string().trim().email().optional(),
           status: z.enum(['active', 'trial', 'suspended']).optional(),
           planTier: z.enum(['free', 'starter', 'growth', 'pro', 'scale', 'enterprise']).optional(),
           monthlyMinuteLimit: z.number().int().positive().max(1_000_000).optional(),
@@ -1137,15 +1170,26 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
         if (!parsed.success) {
           return reply.code(400).send({ error: 'INVALID_SUPER_ADMIN_UPDATE' });
         }
-        const updated = await superAdminService.updateBusiness(id, {
-          ...parsed.data,
-          actorUserId: req.auth!.sub,
-          ipAddress: req.ip,
-        });
-        if (!updated) {
-          return reply.code(404).send({ error: 'BUSINESS_NOT_FOUND' });
+        try {
+          const updated = await superAdminService.updateBusiness(id, {
+            ...parsed.data,
+            actorUserId: req.auth!.sub,
+            ipAddress: req.ip,
+          });
+          if (!updated) {
+            return reply.code(404).send({ error: 'BUSINESS_NOT_FOUND' });
+          }
+          return { business: updated };
+        } catch (err) {
+          const pgErr = err as { code?: string } | null;
+          if (pgErr?.code === '23505') {
+            return reply.code(409).send({
+              error: 'EMAIL_ALREADY_EXISTS',
+              message: 'Another user already uses this email address.',
+            });
+          }
+          throw err;
         }
-        return { business: updated };
       },
     );
 

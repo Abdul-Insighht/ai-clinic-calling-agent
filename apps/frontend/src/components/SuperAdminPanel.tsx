@@ -4,6 +4,7 @@ import {
   Eye,
   KeyRound,
   LogOut,
+  Pencil,
   PhoneCall,
   Plus,
   RefreshCw,
@@ -49,6 +50,19 @@ export function SuperAdminPanel({
   const [resetTarget, setResetTarget] = useState<SuperAdminBusinessSummary | null>(null);
   const [resetPasswordValue, setResetPasswordValue] = useState('');
   const [resettingPassword, setResettingPassword] = useState(false);
+  const [editTarget, setEditTarget] = useState<SuperAdminBusinessSummary | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editForm, setEditForm] = useState({
+    businessName: '',
+    location: '',
+    timezone: 'America/Chicago',
+    aiVoice: 'Aoede',
+    ownerFullName: '',
+    ownerEmail: '',
+    status: 'active' as SuperAdminBusinessSummary['status'],
+    planTier: 'growth' as SuperAdminBusinessSummary['planTier'],
+    monthlyMinuteLimit: 750,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -145,6 +159,35 @@ export function SuperAdminPanel({
       void loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Update failed');
+    }
+  }
+
+  async function handleSaveBusinessEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!editTarget) return;
+    setSavingEdit(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await api.updateSuperAdminBusiness(token, editTarget.id, {
+        businessName: editForm.businessName.trim(),
+        location: editForm.location.trim(),
+        timezone: editForm.timezone.trim(),
+        aiVoice: editForm.aiVoice.trim(),
+        ownerFullName: editForm.ownerFullName.trim(),
+        ownerEmail: editForm.ownerEmail.trim(),
+        status: editForm.status,
+        planTier: editForm.planTier,
+        monthlyMinuteLimit: Number(editForm.monthlyMinuteLimit) || 250,
+      });
+      setBusinesses((prev) => prev.map((b) => (b.id === editTarget.id ? res.business : b)));
+      setNotice(`Updated details for ${res.business.name}.`);
+      setEditTarget(null);
+      void loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update business details');
+    } finally {
+      setSavingEdit(false);
     }
   }
 
@@ -592,6 +635,27 @@ export function SuperAdminPanel({
                           type="button"
                           className="btn btn-secondary btn-sm"
                           onClick={() => {
+                            setEditTarget(biz);
+                            setEditForm({
+                              businessName: biz.name,
+                              location: biz.location,
+                              timezone: biz.timezone,
+                              aiVoice: biz.aiVoice,
+                              ownerFullName: biz.ownerName ?? '',
+                              ownerEmail: biz.ownerEmail ?? '',
+                              status: biz.status,
+                              planTier: biz.planTier,
+                              monthlyMinuteLimit: biz.monthlyMinuteLimit,
+                            });
+                          }}
+                          title="Edit business & owner details"
+                        >
+                          <Pencil size={13} /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
                             setResetTarget(biz);
                             setResetPasswordValue('');
                           }}
@@ -793,6 +857,172 @@ export function SuperAdminPanel({
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* Edit Business & Owner Details Modal */}
+      {editTarget && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(2, 6, 23, 0.72)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+            zIndex: 50,
+          }}
+        >
+          <form
+            className="card"
+            onSubmit={handleSaveBusinessEdit}
+            style={{ width: '100%', maxWidth: 640, maxHeight: '90vh', overflowY: 'auto' }}
+          >
+            <h3 style={{ marginTop: 0 }}>Edit Client Business Details</h3>
+            <p className="muted" style={{ fontSize: 13 }}>
+              Update onboarding, owner contact, voice, and plan settings for{' '}
+              <strong>{editTarget.name}</strong>.
+            </p>
+            <div className="form-grid">
+              <div>
+                <label className="field-label">Business Name</label>
+                <input
+                  className="input"
+                  value={editForm.businessName}
+                  onChange={(e) => setEditForm({ ...editForm, businessName: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="field-label">Location</label>
+                <input
+                  className="input"
+                  value={editForm.location}
+                  onChange={(e) => setEditForm({ ...editForm, location: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="field-label">Owner Full Name</label>
+                <input
+                  className="input"
+                  value={editForm.ownerFullName}
+                  onChange={(e) => setEditForm({ ...editForm, ownerFullName: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="field-label">Owner Email</label>
+                <input
+                  className="input"
+                  type="email"
+                  value={editForm.ownerEmail}
+                  onChange={(e) => setEditForm({ ...editForm, ownerEmail: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="field-label">Timezone</label>
+                <select
+                  className="select"
+                  value={editForm.timezone}
+                  onChange={(e) => setEditForm({ ...editForm, timezone: e.target.value })}
+                >
+                  {[
+                    'America/Chicago',
+                    'America/New_York',
+                    'America/Denver',
+                    'America/Los_Angeles',
+                    'Asia/Karachi',
+                    'Europe/London',
+                    'Asia/Dubai',
+                  ].includes(editForm.timezone) ? null : (
+                    <option value={editForm.timezone}>{editForm.timezone}</option>
+                  )}
+                  <option value="America/Chicago">America/Chicago (US Central)</option>
+                  <option value="America/New_York">America/New_York (US Eastern)</option>
+                  <option value="America/Denver">America/Denver (US Mountain)</option>
+                  <option value="America/Los_Angeles">America/Los_Angeles (US Pacific)</option>
+                  <option value="Asia/Karachi">Asia/Karachi (Pakistan)</option>
+                  <option value="Europe/London">Europe/London (UK)</option>
+                  <option value="Asia/Dubai">Asia/Dubai (UAE)</option>
+                </select>
+              </div>
+              <div>
+                <label className="field-label">AI Voice</label>
+                <input
+                  className="input"
+                  value={editForm.aiVoice}
+                  onChange={(e) => setEditForm({ ...editForm, aiVoice: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="field-label">Status</label>
+                <select
+                  className="select"
+                  value={editForm.status}
+                  onChange={(e) =>
+                    setEditForm({
+                      ...editForm,
+                      status: e.target.value as SuperAdminBusinessSummary['status'],
+                    })
+                  }
+                >
+                  <option value="active">Active</option>
+                  <option value="trial">Trial</option>
+                  <option value="suspended">Suspended</option>
+                </select>
+              </div>
+              <div>
+                <label className="field-label">Plan Tier</label>
+                <select
+                  className="select"
+                  value={editForm.planTier}
+                  onChange={(e) =>
+                    setEditForm({
+                      ...editForm,
+                      planTier: e.target.value as SuperAdminBusinessSummary['planTier'],
+                    })
+                  }
+                >
+                  <option value="free">Free</option>
+                  <option value="starter">Starter ($19)</option>
+                  <option value="growth">Growth ($59)</option>
+                  <option value="pro">Pro ($129)</option>
+                  <option value="scale">Scale ($299)</option>
+                  <option value="enterprise">Enterprise ($599)</option>
+                </select>
+              </div>
+              <div>
+                <label className="field-label">Monthly Minute Limit</label>
+                <input
+                  className="input"
+                  type="number"
+                  min={1}
+                  max={1000000}
+                  value={editForm.monthlyMinuteLimit}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, monthlyMinuteLimit: Number(e.target.value) })
+                  }
+                  required
+                />
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setEditTarget(null)}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-sm" disabled={savingEdit}>
+                {savingEdit ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
