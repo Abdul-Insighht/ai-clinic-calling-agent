@@ -64,6 +64,7 @@ export type BusinessProfile = {
   pricingRules?: VerifiedPricingRule[];
   emergencyPolicy: string;
   pricingPolicy: string;
+  greetingMessage?: string;
   appointmentDurationMinutes: number;
   googleCalendarId?: string | null;
   aiVoice?: string;

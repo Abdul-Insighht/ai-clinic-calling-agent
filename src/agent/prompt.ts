@@ -162,7 +162,11 @@ ${languagePolicySection}
 - Business: ${business.name} — ${business.description}
 - Location: ${business.location} | Service areas: ${business.serviceAreas.join(', ')}
 - Services: ${business.services.join(', ')}
-- Hours: ${formatHours(business.hours)}
+- Hours: ${formatHours(business.hours)}${
+    business.greetingMessage?.trim()
+      ? `\n- Custom Opening Greeting: "${business.greetingMessage.trim()}"`
+      : ''
+  }
 - Use getBusinessInformation when you need to verify business details. Answer direct factual questions briefly.
 - Never fabricate details. Answer direct services and hours questions immediately from the list above.${
     business.faqs && business.faqs.length > 0

@@ -259,10 +259,14 @@ export default defineAgent({
       roomName: ctx.room.name,
     });
 
+    const greetingLine =
+      business.greetingMessage?.trim() ||
+      `Thank you for calling ${business.name}! This is ${business.receptionistName}, how can I help you today?`;
+
     await session.generateReply({
       instructions: `
-        Greet the caller warmly in English as ${business.receptionistName}, the virtual receptionist for ${business.name}.
-        Say: "Thank you for calling ${business.name}! This is ${business.receptionistName}, how can I help you today?"
+        Greet the caller warmly as ${business.receptionistName}, the virtual receptionist for ${business.name}.
+        Say: "${greetingLine}"
       `,
     });
   },

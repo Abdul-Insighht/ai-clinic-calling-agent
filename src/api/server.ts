@@ -595,6 +595,7 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
           timezone: z.string().min(1).optional(),
           pricingPolicy: z.string().min(1).optional(),
           emergencyPolicy: z.string().min(1).optional(),
+          greetingMessage: z.string().trim().max(400).optional(),
           aiVoice: z.string().min(1).optional(),
           aiModel: z.string().min(1).optional(),
           appointmentDurationMinutes: z.number().int().min(15).max(240).optional(),
@@ -645,6 +646,7 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
                 ask_caller_address = COALESCE($13, ask_caller_address),
                 supported_languages = COALESCE($14::jsonb, supported_languages),
                 faqs_json = COALESCE($15::jsonb, faqs_json),
+                greeting_message = CASE WHEN $16::boolean THEN $17 ELSE greeting_message END,
                 updated_at = NOW()
             WHERE id = $1
             `,
@@ -664,6 +666,8 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
               d.askCallerAddress ?? null,
               d.supportedLanguages ? JSON.stringify(d.supportedLanguages) : null,
               cleanFaqs ? JSON.stringify(cleanFaqs) : null,
+              d.greetingMessage !== undefined,
+              d.greetingMessage ? sanitizeText(d.greetingMessage) : null,
             ],
           );
 

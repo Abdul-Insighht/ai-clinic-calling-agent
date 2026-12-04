@@ -284,6 +284,7 @@ export function App() {
     serviceAreasText: string;
     pricingPolicy: string;
     emergencyPolicy: string;
+    greetingMessage: string;
     aiVoice: string;
     appointmentDurationMinutes: number;
     enforceServiceArea: boolean;
@@ -392,6 +393,7 @@ export function App() {
       serviceAreasText: biz.serviceAreas.join(', '),
       pricingPolicy: biz.pricingPolicy,
       emergencyPolicy: biz.emergencyPolicy,
+      greetingMessage: biz.greetingMessage ?? '',
       aiVoice: biz.aiVoice ?? 'Aoede',
       appointmentDurationMinutes: biz.appointmentDurationMinutes ?? 60,
       enforceServiceArea: Boolean(biz.enforceServiceArea ?? false),
@@ -799,6 +801,7 @@ export function App() {
           .filter(Boolean),
         pricingPolicy: profileForm.pricingPolicy.trim(),
         emergencyPolicy: profileForm.emergencyPolicy.trim(),
+        greetingMessage: profileForm.greetingMessage.trim(),
         aiVoice: profileForm.aiVoice,
         appointmentDurationMinutes: profileForm.appointmentDurationMinutes,
         enforceServiceArea: profileForm.enforceServiceArea,
@@ -2679,6 +2682,17 @@ export function App() {
               value={profileForm.description}
               disabled={!canEdit}
               onChange={(e) => setProfileForm({ ...profileForm, description: e.target.value })}
+            />
+
+            <label className="field-label">Custom Opening Greeting (Optional)</label>
+            <input
+              className="input"
+              placeholder={`e.g. Thank you for calling ${profileForm.name || 'our office'}! This is ${profileForm.receptionistName || 'Sarah'}, how can I help you today?`}
+              value={profileForm.greetingMessage}
+              disabled={!canEdit}
+              onChange={(e) =>
+                setProfileForm({ ...profileForm, greetingMessage: e.target.value })
+              }
             />
 
             <div className="field-label">Active Services (click × to remove, Save Knowledge Base to sync)</div>

@@ -951,12 +951,40 @@ export function SuperAdminPanel({
               </div>
               <div>
                 <label className="field-label">AI Voice</label>
-                <input
-                  className="input"
+                <select
+                  className="select"
                   value={editForm.aiVoice}
                   onChange={(e) => setEditForm({ ...editForm, aiVoice: e.target.value })}
-                  required
-                />
+                >
+                  {[
+                    'Aoede',
+                    'Puck',
+                    'Fola',
+                    'Hali',
+                    'Daro',
+                    'Cleo',
+                    'Arlo',
+                    'Finn',
+                    'Enya',
+                    'Jett',
+                    'Knox',
+                    'Neno',
+                  ].includes(editForm.aiVoice) ? null : (
+                    <option value={editForm.aiVoice}>{editForm.aiVoice}</option>
+                  )}
+                  <option value="Aoede">Aoede · Bilingual Classic (Female)</option>
+                  <option value="Puck">Puck · Warm Conversational</option>
+                  <option value="Fola">Fola · Modern Reception (Female)</option>
+                  <option value="Hali">Hali · Calm &amp; Comforting (Female)</option>
+                  <option value="Daro">Daro · Confident Male</option>
+                  <option value="Cleo">Cleo · Concierge (Female)</option>
+                  <option value="Arlo">Arlo · Concierge (Male)</option>
+                  <option value="Finn">Finn · Friendly Front-Desk (Male)</option>
+                  <option value="Enya">Enya · Tech Support (Female)</option>
+                  <option value="Jett">Jett · Calm Advisor (Male)</option>
+                  <option value="Knox">Knox · Helpful Support (Male)</option>
+                  <option value="Neno">Neno · Digital Assistant</option>
+                </select>
               </div>
               <div>
                 <label className="field-label">Status</label>
@@ -980,12 +1008,22 @@ export function SuperAdminPanel({
                 <select
                   className="select"
                   value={editForm.planTier}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const nextTier = e.target.value as SuperAdminBusinessSummary['planTier'];
+                    const planLimitMap: Record<SuperAdminBusinessSummary['planTier'], number> = {
+                      free: 60,
+                      starter: 250,
+                      growth: 750,
+                      pro: 2000,
+                      scale: 5000,
+                      enterprise: 15000,
+                    };
                     setEditForm({
                       ...editForm,
-                      planTier: e.target.value as SuperAdminBusinessSummary['planTier'],
-                    })
-                  }
+                      planTier: nextTier,
+                      monthlyMinuteLimit: planLimitMap[nextTier] ?? editForm.monthlyMinuteLimit,
+                    });
+                  }}
                 >
                   <option value="free">Free</option>
                   <option value="starter">Starter ($19)</option>

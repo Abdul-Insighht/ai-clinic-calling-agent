@@ -73,12 +73,14 @@ export class PostgresBusinessRepository implements BusinessRepository {
         ask_caller_address?: boolean;
         supported_languages?: string[] | null;
         faqs_json?: Array<{ question: string; answer: string }> | null;
+        greeting_message?: string | null;
       }>(
         `
         SELECT id, name, receptionist_name, description, location, timezone,
                emergency_policy, pricing_policy, default_appointment_duration_minutes,
                google_calendar_id, ai_voice, ai_model,
-               enforce_service_area, ask_caller_address, supported_languages, faqs_json
+               enforce_service_area, ask_caller_address, supported_languages, faqs_json,
+               greeting_message
         FROM businesses
         WHERE id = $1
         LIMIT 1
@@ -284,6 +286,7 @@ export class PostgresBusinessRepository implements BusinessRepository {
           ? { askCallerAddress: row.ask_caller_address }
           : {}),
         ...(faqs.length > 0 ? { faqs } : {}),
+        ...(row.greeting_message?.trim() ? { greetingMessage: row.greeting_message.trim() } : {}),
         ...(organizationSpec ? { organizationSpec } : {}),
       };
     }, this.pool ?? getDbPool());

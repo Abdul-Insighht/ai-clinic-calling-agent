@@ -78,6 +78,7 @@ export type BusinessProfile = {
   services: string[];
   emergencyPolicy: string;
   pricingPolicy: string;
+  greetingMessage?: string;
   appointmentDurationMinutes?: number;
   aiVoice?: string;
   aiModel?: string;
