@@ -17,6 +17,7 @@ import {
   PostgresLeadRepository,
 } from '../repositories/lead-repository.ts';
 import { getDbPool } from '../db/client.ts';
+import { runMigrations } from '../db/migrate.ts';
 import { AvailabilityService } from '../services/availability-service.ts';
 import { BackgroundSyncWorker } from '../services/background-sync-worker.ts';
 import { BookingService } from '../services/booking-service.ts';
@@ -159,6 +160,16 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
   const userRepository =
     deps.userRepository ??
     (isPostgres ? new PostgresUserRepository() : new InMemoryUserRepository(createDemoUsers()));
+
+  if (isPostgres && !deps.userRepository) {
+    try {
+      await runMigrations();
+    } catch (err) {
+      logger.warn('db.migration.startup_skipped', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
 
   try {
     await userRepository.ensureSuperAdminFromEnv();
