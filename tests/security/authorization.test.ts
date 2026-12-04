@@ -94,4 +94,128 @@ describe('Phase 6 — Single-business authentication, RBAC, and LiveKit token se
 
     await app.close();
   });
+
+  it('registers new business owners with forced owner role, strong password, and security headers', async () => {
+    const app = await createServer();
+
+    // Weak password rejected
+    const weakRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: {
+        businessName: 'Austin Cooling Co',
+        fullName: 'Ali Khan',
+        email: 'ali@austincooling.com',
+        password: 'weak',
+      },
+    });
+    expect(weakRes.statusCode).toBe(400);
+
+    // Attempted privilege escalation (injecting role: 'super_admin') must still yield 'owner'
+    const regRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: {
+        businessName: 'Austin Cooling Co',
+        fullName: 'Ali Khan',
+        email: 'ali@austincooling.com',
+        password: 'StrongPassword123',
+        role: 'super_admin',
+      },
+    });
+    expect(regRes.statusCode).toBe(201);
+    expect(regRes.headers['x-frame-options']).toBe('DENY');
+    expect(regRes.headers['x-content-type-options']).toBe('nosniff');
+    const body = regRes.json() as { accessToken: string; user: { role: string; businessId: string } };
+    expect(body.user.role).toBe('owner');
+    expect(body.user.businessId).not.toBe(NORTHSTAR_BUSINESS_ID);
+
+    // Duplicate email rejected
+    const dupRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: {
+        businessName: 'Austin Cooling 2',
+        fullName: 'Ali Khan',
+        email: 'ali@austincooling.com',
+        password: 'StrongPassword123',
+      },
+    });
+    expect(dupRes.statusCode).toBe(409);
+
+    await app.close();
+  });
+
+  it('enforces cross-tenant isolation on team invite/deactivation and blocks suspended tenants', async () => {
+    const userRepo = new InMemoryUserRepository(createDemoUsers());
+    const app = await buildApiServer({
+      jwtSecret: 'test-jwt-secret',
+      livekitUrl: 'wss://test.livekit.cloud',
+      livekitApiKey: 'test-lk-key',
+      livekitApiSecret: 'test-lk-secret-that-is-long-enough-32chars',
+      userRepository: userRepo,
+      businessService: new BusinessService(new InMemoryBusinessRepository([demoBusiness])),
+      appointmentRepository: new InMemoryAppointmentRepository(),
+      leadRepository: new InMemoryLeadRepository(),
+      calendarAdapter: new NoopCalendarAdapter(),
+    });
+
+    // Register Tenant B
+    const regB = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: {
+        businessName: 'Dallas Plumbing',
+        fullName: 'Sara Ahmed',
+        email: 'sara@dallasplumbing.com',
+        password: 'StrongPassword123',
+      },
+    });
+    expect(regB.statusCode).toBe(201);
+    const { accessToken: tokenB, user: userB } = regB.json() as {
+      accessToken: string;
+      user: { businessId: string };
+    };
+
+    // Tenant B cannot invite super_admin
+    const badRoleInvite = await app.inject({
+      method: 'POST',
+      url: '/api/v1/team/invite',
+      headers: { authorization: `Bearer ${tokenB}` },
+      payload: {
+        fullName: 'Hacker',
+        email: 'hack@dallasplumbing.com',
+        role: 'super_admin',
+        password: 'StrongPassword123',
+      },
+    });
+    expect(badRoleInvite.statusCode).toBe(400);
+
+    // Tenant B cannot deactivate Tenant A's user (IDOR check -> 404)
+    const idorDeactivate = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/team/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',
+      headers: { authorization: `Bearer ${tokenB}` },
+      payload: { isActive: false },
+    });
+    expect(idorDeactivate.statusCode).toBe(404);
+
+    // Suspended Tenant B is blocked from protected routes and login
+    userRepo.setBusinessSuspended(userB.businessId, true);
+    const blockedReq = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/me',
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    expect(blockedReq.statusCode).toBe(403);
+
+    const blockedLogin = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'sara@dallasplumbing.com', password: 'StrongPassword123' },
+    });
+    expect(blockedLogin.statusCode).toBe(403);
+
+    await app.close();
+  });
 });

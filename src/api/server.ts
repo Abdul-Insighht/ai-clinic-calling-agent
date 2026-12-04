@@ -36,7 +36,11 @@ import {
   type UserRepository,
   type UserRole,
   createDemoUsers,
+  generateOpaqueToken,
+  hashOpaqueToken,
+  hashPassword,
   signJwt,
+  validatePasswordStrength,
   verifyJwt,
   verifyPassword,
 } from './auth.ts';
@@ -63,6 +67,31 @@ export type ApiServerDeps = {
 const loginBodySchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
+});
+
+const registerBodySchema = z.object({
+  businessName: z.string().trim().min(2).max(120),
+  fullName: z.string().trim().min(2).max(100),
+  email: z.string().trim().email().max(180),
+  password: z.string().min(10).max(128),
+  timezone: z.string().trim().min(2).max(80).optional(),
+  location: z.string().trim().min(2).max(160).optional(),
+});
+
+const forgotPasswordSchema = z.object({
+  email: z.string().trim().email().max(180),
+});
+
+const resetPasswordSchema = z.object({
+  token: z.string().trim().min(20).max(200),
+  newPassword: z.string().min(10).max(128),
+});
+
+const inviteTeamSchema = z.object({
+  fullName: z.string().trim().min(2).max(100),
+  email: z.string().trim().email().max(180),
+  role: z.enum(['admin', 'staff']),
+  password: z.string().min(10).max(128),
 });
 
 const livekitTokenBodySchema = z.object({
@@ -124,6 +153,14 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
   const userRepository =
     deps.userRepository ??
     (isPostgres ? new PostgresUserRepository() : new InMemoryUserRepository(createDemoUsers()));
+
+  try {
+    await userRepository.ensureSuperAdminFromEnv();
+  } catch (err) {
+    logger.warn('auth.super_admin.seed_skipped', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
   const businessService = deps.businessService ?? createDefaultBusinessService();
   const appointmentRepository =
     deps.appointmentRepository ??
@@ -155,6 +192,12 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
   await app.register(rateLimit, {
     max: 120,
     timeWindow: '1 minute',
+  });
+
+  app.addHook('onSend', async (_req, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
   });
 
   app.setErrorHandler((error, req, reply) => {
@@ -199,6 +242,13 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
         return reply.code(401).send({ error: 'INVALID_CREDENTIALS' });
       }
 
+      if (user.role !== 'super_admin' && (await userRepository.isBusinessSuspended(user.businessId))) {
+        return reply.code(403).send({
+          error: 'TENANT_SUSPENDED',
+          message: 'This workspace is currently suspended. Please contact support.',
+        });
+      }
+
       const accessToken = signJwt(
         {
           sub: user.id,
@@ -229,6 +279,138 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
     },
   );
 
+  // Self-service Business Owner Sign-Up (always assigns role: 'owner', ignores any client-supplied role)
+  app.post(
+    '/api/v1/auth/register',
+    {
+      config: {
+        rateLimit: { max: 10, timeWindow: '15 minutes' },
+      },
+    },
+    async (req, reply) => {
+      const parsed = registerBodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'INVALID_REGISTRATION_DATA',
+          message: 'Please provide valid business name, full name, email, and a strong password.',
+        });
+      }
+
+      const strengthError = validatePasswordStrength(parsed.data.password);
+      if (strengthError) {
+        return reply.code(400).send({ error: 'WEAK_PASSWORD', message: strengthError });
+      }
+
+      try {
+        const created = await userRepository.createOwnerAndBusiness({
+          businessName: parsed.data.businessName,
+          fullName: parsed.data.fullName,
+          email: parsed.data.email,
+          passwordHash: hashPassword(parsed.data.password),
+          ...(parsed.data.timezone ? { timezone: parsed.data.timezone } : {}),
+          ...(parsed.data.location ? { location: parsed.data.location } : {}),
+        });
+
+        const accessToken = signJwt(
+          {
+            sub: created.id,
+            businessId: created.businessId,
+            email: created.email,
+            role: 'owner',
+          },
+          jwtSecret,
+          3600,
+        );
+
+        logger.info('auth.register.succeeded', {
+          userId: created.id,
+          businessId: created.businessId,
+        });
+
+        return reply.code(201).send({
+          accessToken,
+          user: {
+            id: created.id,
+            businessId: created.businessId,
+            email: created.email,
+            fullName: created.fullName,
+            role: 'owner' as UserRole,
+          },
+        });
+      } catch (err) {
+        const pgErr = err as { code?: string } | null;
+        if (pgErr?.code === '23505') {
+          return reply.code(409).send({
+            error: 'ACCOUNT_ALREADY_EXISTS',
+            message: 'An account or business with these details already exists.',
+          });
+        }
+        throw err;
+      }
+    },
+  );
+
+  // Generic forgot-password endpoint (prevents email enumeration)
+  app.post(
+    '/api/v1/auth/forgot-password',
+    {
+      config: {
+        rateLimit: { max: 5, timeWindow: '15 minutes' },
+      },
+    },
+    async (req, reply) => {
+      const parsed = forgotPasswordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: 'INVALID_EMAIL' });
+      }
+
+      const user = await userRepository.findByEmail(parsed.data.email);
+      if (user && user.isActive) {
+        const rawToken = generateOpaqueToken();
+        const tokenHash = hashOpaqueToken(rawToken);
+        const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+        await userRepository.createPasswordResetToken(user.id, tokenHash, expiresAt);
+        logger.info('auth.password_reset.requested', { userId: user.id });
+      }
+
+      return {
+        ok: true,
+        message: 'If an active account exists for this email, a password reset link has been sent.',
+      };
+    },
+  );
+
+  app.post(
+    '/api/v1/auth/reset-password',
+    {
+      config: {
+        rateLimit: { max: 10, timeWindow: '15 minutes' },
+      },
+    },
+    async (req, reply) => {
+      const parsed = resetPasswordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: 'INVALID_RESET_REQUEST' });
+      }
+      const strengthError = validatePasswordStrength(parsed.data.newPassword);
+      if (strengthError) {
+        return reply.code(400).send({ error: 'WEAK_PASSWORD', message: strengthError });
+      }
+      const userId = await userRepository.consumePasswordResetToken(
+        hashOpaqueToken(parsed.data.token),
+      );
+      if (!userId) {
+        return reply.code(400).send({
+          error: 'INVALID_OR_EXPIRED_RESET_TOKEN',
+          message: 'This reset link is invalid or has expired.',
+        });
+      }
+      await userRepository.updatePassword(userId, hashPassword(parsed.data.newPassword));
+      logger.info('auth.password_reset.completed', { userId });
+      return { ok: true };
+    },
+  );
+
   // Protected /api/v1 routes
   await app.register(async (protectedRoutes) => {
     protectedRoutes.addHook('preHandler', async (req, reply) => {
@@ -240,6 +422,9 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
       const claims = verifyJwt(token, jwtSecret);
       if (!claims) {
         return reply.code(401).send({ error: 'INVALID_OR_EXPIRED_TOKEN' });
+      }
+      if (claims.role !== 'super_admin' && (await userRepository.isBusinessSuspended(claims.businessId))) {
+        return reply.code(403).send({ error: 'TENANT_SUSPENDED' });
       }
       req.auth = claims;
     });
@@ -682,6 +867,73 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
         const context = getBusinessContext(req);
         const members = await userRepository.listByBusiness(context.businessId);
         return { members };
+      },
+    );
+
+    protectedRoutes.post(
+      '/api/v1/team/invite',
+      { preHandler: requireRole(['owner', 'admin']) },
+      async (req, reply) => {
+        const parsed = inviteTeamSchema.safeParse(req.body);
+        if (!parsed.success) {
+          return reply.code(400).send({
+            error: 'INVALID_TEAM_MEMBER',
+            message: 'Please provide full name, valid email, role (admin/staff), and strong password.',
+          });
+        }
+        const strengthError = validatePasswordStrength(parsed.data.password);
+        if (strengthError) {
+          return reply.code(400).send({ error: 'WEAK_PASSWORD', message: strengthError });
+        }
+
+        const context = getBusinessContext(req);
+        try {
+          const member = await userRepository.createTeamMember({
+            businessId: context.businessId,
+            fullName: parsed.data.fullName,
+            email: parsed.data.email,
+            role: parsed.data.role,
+            passwordHash: hashPassword(parsed.data.password),
+          });
+          return reply.code(201).send({ member });
+        } catch (err) {
+          const pgErr = err as { code?: string } | null;
+          if (pgErr?.code === '23505') {
+            return reply.code(409).send({
+              error: 'EMAIL_ALREADY_EXISTS',
+              message: 'A user with this email already exists.',
+            });
+          }
+          throw err;
+        }
+      },
+    );
+
+    protectedRoutes.patch(
+      '/api/v1/team/:id',
+      { preHandler: requireRole(['owner', 'admin']) },
+      async (req, reply) => {
+        const { id } = req.params as { id: string };
+        const body = z.object({ isActive: z.boolean() }).safeParse(req.body);
+        if (!body.success) {
+          return reply.code(400).send({ error: 'INVALID_TEAM_UPDATE' });
+        }
+        if (req.auth?.sub === id && !body.data.isActive) {
+          return reply.code(400).send({
+            error: 'CANNOT_DEACTIVATE_SELF',
+            message: 'You cannot deactivate your own account.',
+          });
+        }
+        const context = getBusinessContext(req);
+        const updated = await userRepository.setUserActive(
+          context.businessId,
+          id,
+          body.data.isActive,
+        );
+        if (!updated) {
+          return reply.code(404).send({ error: 'TEAM_MEMBER_NOT_FOUND' });
+        }
+        return { member: updated };
       },
     );
   });

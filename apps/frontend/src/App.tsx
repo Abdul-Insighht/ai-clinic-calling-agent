@@ -171,9 +171,24 @@ export function App() {
     setSection(next);
     setMobileNavOpen(false);
   }, []);
-  const [email, setEmail] = useState('admin@northstar.example');
-  const [password, setPassword] = useState('NorthStarAdmin123!');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [businessName, setBusinessName] = useState('');
+  const [fullName, setFullName] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+
+  const [inviteForm, setInviteForm] = useState({
+    fullName: '',
+    email: '',
+    role: 'staff' as 'admin' | 'staff',
+    password: '',
+  });
+  const [invitingMember, setInvitingMember] = useState(false);
+  const [teamMessage, setTeamMessage] = useState<string | null>(null);
+  const [teamError, setTeamError] = useState<string | null>(null);
 
   const [business, setBusiness] = useState<BusinessProfile | null>(null);
   const [appointments, setAppointments] = useState<BookedAppointmentItem[]>([]);
@@ -550,6 +565,8 @@ export function App() {
   async function handleLogin(e: FormEvent) {
     e.preventDefault();
     setLoginError(null);
+    setAuthNotice(null);
+    setAuthSubmitting(true);
     try {
       const result = await api.login(email, password);
       sessionStorage.setItem('voxdesk_token', result.accessToken);
@@ -562,6 +579,80 @@ export function App() {
       setMobileNavOpen(false);
     } catch (err) {
       setLoginError(err instanceof Error ? err.message : 'Login failed');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  }
+
+  async function handleRegister(e: FormEvent) {
+    e.preventDefault();
+    setLoginError(null);
+    setAuthNotice(null);
+    setAuthSubmitting(true);
+    try {
+      const result = await api.register({
+        businessName,
+        fullName,
+        email,
+        password,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Chicago',
+      });
+      sessionStorage.setItem('voxdesk_token', result.accessToken);
+      sessionStorage.setItem('voxdesk_user', JSON.stringify(result.user));
+      setToken(result.accessToken);
+      setUser(result.user);
+      setMobileNavOpen(false);
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : 'Registration failed');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  }
+
+  async function handleForgotPassword(e: FormEvent) {
+    e.preventDefault();
+    setLoginError(null);
+    setAuthNotice(null);
+    setAuthSubmitting(true);
+    try {
+      const res = await api.forgotPassword(email);
+      setAuthNotice(res.message);
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : 'Could not send reset email');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  }
+
+  async function handleInviteMember(e: FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    setTeamMessage(null);
+    setTeamError(null);
+    setInvitingMember(true);
+    try {
+      const res = await api.inviteTeamMember(token, inviteForm);
+      setTeam((prev) => [...prev, res.member]);
+      setInviteForm({ fullName: '', email: '', role: 'staff', password: '' });
+      setTeamMessage(`Added ${res.member.fullName} (${res.member.role}) to your workspace.`);
+    } catch (err) {
+      setTeamError(err instanceof Error ? err.message : 'Failed to invite member');
+    } finally {
+      setInvitingMember(false);
+    }
+  }
+
+  async function handleToggleMemberActive(member: AuthUser) {
+    if (!token) return;
+    setTeamMessage(null);
+    setTeamError(null);
+    try {
+      const nextActive = !(member.isActive ?? true);
+      const res = await api.setTeamMemberActive(token, member.id, nextActive);
+      setTeam((prev) => prev.map((m) => (m.id === member.id ? res.member : m)));
+      setTeamMessage(`${res.member.fullName} is now ${nextActive ? 'active' : 'deactivated'}.`);
+    } catch (err) {
+      setTeamError(err instanceof Error ? err.message : 'Failed to update member status');
     }
   }
 
@@ -658,9 +749,16 @@ export function App() {
   const canEdit = user?.role === 'owner' || user?.role === 'admin';
 
   if (!token || !user) {
+    const onSubmitAuth =
+      authMode === 'signup'
+        ? handleRegister
+        : authMode === 'forgot'
+          ? handleForgotPassword
+          : handleLogin;
+
     return (
       <div className="login-shell">
-        <form className="login-card" onSubmit={handleLogin}>
+        <form className="login-card" onSubmit={onSubmitAuth}>
           <div className="login-brand">
             <div className="brand-mark">
               <Sparkles size={18} />
@@ -670,29 +768,154 @@ export function App() {
               <div className="brand-sub">Enterprise Voice Calling Command Center</div>
             </div>
           </div>
-          <p className="muted" style={{ marginTop: 0, marginBottom: 20 }}>
-            Sign in to manage inbound & outbound AI voice agents, bookings, leads, and channels.
+
+          <div style={{ display: 'flex', gap: 6, marginBottom: 16 }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${authMode === 'signin' ? '' : 'btn-secondary'}`}
+              style={{ flex: 1 }}
+              onClick={() => {
+                setAuthMode('signin');
+                setLoginError(null);
+                setAuthNotice(null);
+              }}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${authMode === 'signup' ? '' : 'btn-secondary'}`}
+              style={{ flex: 1 }}
+              onClick={() => {
+                setAuthMode('signup');
+                setLoginError(null);
+                setAuthNotice(null);
+              }}
+            >
+              Create Account
+            </button>
+          </div>
+
+          <p className="muted" style={{ marginTop: 0, marginBottom: 16 }}>
+            {authMode === 'signup'
+              ? 'Create your business workspace and launch your 24/7 AI voice receptionist.'
+              : authMode === 'forgot'
+                ? 'Enter your account email and we will send you a password reset link.'
+                : 'Sign in with your organization credentials to manage your AI agent and bookings.'}
           </p>
+
           {loginError && <div className="error-box">{loginError}</div>}
+          {authNotice && <div className="success-box">{authNotice}</div>}
+
+          {authMode === 'signup' && (
+            <>
+              <label className="field-label">Business / Organization Name</label>
+              <input
+                className="input"
+                type="text"
+                placeholder="e.g. North Texas HVAC or CareFirst Clinic"
+                value={businessName}
+                onChange={(e) => setBusinessName(e.target.value)}
+                required
+              />
+              <label className="field-label">Your Full Name</label>
+              <input
+                className="input"
+                type="text"
+                placeholder="e.g. John Smith"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                required
+              />
+            </>
+          )}
+
           <label className="field-label">Work Email</label>
           <input
             className="input"
             type="email"
+            placeholder="owner@yourbusiness.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
           />
-          <label className="field-label">Password</label>
-          <input
-            className="input"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-          <button className="btn" style={{ width: '100%', marginTop: 6 }} type="submit">
-            Sign In to VoxDesk AI
+
+          {authMode !== 'forgot' && (
+            <>
+              <label className="field-label">Password</label>
+              <input
+                className="input"
+                type="password"
+                placeholder={
+                  authMode === 'signup'
+                    ? 'Min 10 chars (upper, lower & number)'
+                    : 'Enter your password'
+                }
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </>
+          )}
+
+          <button
+            className="btn"
+            style={{ width: '100%', marginTop: 6 }}
+            type="submit"
+            disabled={authSubmitting}
+          >
+            {authSubmitting
+              ? 'Please wait...'
+              : authMode === 'signup'
+                ? 'Create Business Workspace'
+                : authMode === 'forgot'
+                  ? 'Send Reset Link'
+                  : 'Sign In to VoxDesk AI'}
           </button>
+
+          <div style={{ textAlign: 'center', marginTop: 12 }}>
+            {authMode === 'signin' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('forgot');
+                  setLoginError(null);
+                  setAuthNotice(null);
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: 'inherit',
+                  opacity: 0.72,
+                  fontSize: 12.5,
+                  cursor: 'pointer',
+                  textDecoration: 'underline',
+                }}
+              >
+                Forgot your password?
+              </button>
+            ) : authMode === 'forgot' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('signin');
+                  setLoginError(null);
+                  setAuthNotice(null);
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: 'inherit',
+                  opacity: 0.72,
+                  fontSize: 12.5,
+                  cursor: 'pointer',
+                  textDecoration: 'underline',
+                }}
+              >
+                Back to Sign In
+              </button>
+            ) : null}
+          </div>
         </form>
       </div>
     );
@@ -2278,32 +2501,113 @@ export function App() {
                 Only organization owners and admins can view or manage team members.
               </p>
             ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Name</th>
-                      <th>Email</th>
-                      <th>Role</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {team.map((member) => (
-                      <tr key={member.id}>
-                        <td>
-                          <strong>{formatDisplayName(member.fullName)}</strong>
-                        </td>
-                        <td>{member.email}</td>
-                        <td>
-                          <span className="badge badge-accent" style={{ textTransform: 'capitalize' }}>
-                            {member.role}
-                          </span>
-                        </td>
+              <>
+                {teamMessage && <div className="success-box">{teamMessage}</div>}
+                {teamError && <div className="error-box">{teamError}</div>}
+
+                <form
+                  onSubmit={handleInviteMember}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                    gap: 8,
+                    marginBottom: 16,
+                    padding: 12,
+                    borderRadius: 10,
+                    border: '1px solid rgba(148, 163, 184, 0.2)',
+                  }}
+                >
+                  <input
+                    className="input"
+                    style={{ margin: 0 }}
+                    placeholder="Full Name"
+                    value={inviteForm.fullName}
+                    onChange={(e) => setInviteForm({ ...inviteForm, fullName: e.target.value })}
+                    required
+                  />
+                  <input
+                    className="input"
+                    style={{ margin: 0 }}
+                    type="email"
+                    placeholder="staff@yourbusiness.com"
+                    value={inviteForm.email}
+                    onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })}
+                    required
+                  />
+                  <select
+                    className="select"
+                    style={{ margin: 0 }}
+                    value={inviteForm.role}
+                    onChange={(e) =>
+                      setInviteForm({ ...inviteForm, role: e.target.value as 'admin' | 'staff' })
+                    }
+                  >
+                    <option value="staff">Staff (Bookings & Calls)</option>
+                    <option value="admin">Admin (Full Settings)</option>
+                  </select>
+                  <input
+                    className="input"
+                    style={{ margin: 0 }}
+                    type="password"
+                    placeholder="Temp Password (10+ chars)"
+                    value={inviteForm.password}
+                    onChange={(e) => setInviteForm({ ...inviteForm, password: e.target.value })}
+                    required
+                  />
+                  <button className="btn btn-sm" type="submit" disabled={invitingMember}>
+                    <Plus size={14} /> {invitingMember ? 'Adding...' : 'Add Member'}
+                  </button>
+                </form>
+
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th>Action</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {team.map((member) => {
+                        const active = member.isActive ?? true;
+                        const isSelf = member.id === user.id;
+                        return (
+                          <tr key={member.id}>
+                            <td>
+                              <strong>{formatDisplayName(member.fullName)}</strong>
+                            </td>
+                            <td>{member.email}</td>
+                            <td>
+                              <span className="badge badge-accent" style={{ textTransform: 'capitalize' }}>
+                                {member.role}
+                              </span>
+                            </td>
+                            <td>
+                              <span className={`badge ${active ? 'badge-ok' : 'badge-warn'}`}>
+                                {active ? 'Active' : 'Disabled'}
+                              </span>
+                            </td>
+                            <td>
+                              {!isSelf && (
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  onClick={() => void handleToggleMemberActive(member)}
+                                >
+                                  {active ? 'Deactivate' : 'Activate'}
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         )}
