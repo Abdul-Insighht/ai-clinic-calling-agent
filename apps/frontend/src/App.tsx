@@ -172,7 +172,19 @@ export function App() {
     setSection(next);
     setMobileNavOpen(false);
   }, []);
-  const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
+  const [resetToken, setResetToken] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('resetToken') ?? '';
+  });
+  const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'forgot' | 'reset'>(() => {
+    if (
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('resetToken')
+    ) {
+      return 'reset';
+    }
+    return 'signin';
+  });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [businessName, setBusinessName] = useState('');
@@ -637,6 +649,33 @@ export function App() {
     }
   }
 
+  async function handleResetPassword(e: FormEvent) {
+    e.preventDefault();
+    if (!resetToken) {
+      setLoginError('Missing or invalid password reset token.');
+      return;
+    }
+    setLoginError(null);
+    setAuthNotice(null);
+    setAuthSubmitting(true);
+    try {
+      await api.resetPassword(resetToken, password);
+      setResetToken('');
+      setPassword('');
+      setAuthMode('signin');
+      setAuthNotice('Password updated! You can now sign in.');
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('resetToken');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      }
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : 'Could not reset password');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  }
+
   async function handleInviteMember(e: FormEvent) {
     e.preventDefault();
     if (!token) return;
@@ -806,14 +845,16 @@ export function App() {
         ? handleRegister
         : authMode === 'forgot'
           ? handleForgotPassword
-          : handleLogin;
+          : authMode === 'reset'
+            ? handleResetPassword
+            : handleLogin;
 
     return (
       <div className="login-shell">
         <form
           className="login-card"
           onSubmit={onSubmitAuth}
-          autoComplete={authMode === 'signup' ? 'off' : 'on'}
+          autoComplete={authMode === 'signup' || authMode === 'reset' ? 'off' : 'on'}
         >
           <div className="login-brand">
             <div className="brand-mark">
@@ -863,7 +904,9 @@ export function App() {
               ? 'Create your business workspace and launch your 24/7 AI voice receptionist.'
               : authMode === 'forgot'
                 ? 'Enter your account email and we will send you a password reset link.'
-                : 'Sign in with your organization credentials to manage your AI agent and bookings.'}
+                : authMode === 'reset'
+                  ? 'Enter a new password for your VoxDesk AI account.'
+                  : 'Sign in with your organization credentials to manage your AI agent and bookings.'}
           </p>
 
           {loginError && <div className="error-box">{loginError}</div>}
@@ -892,26 +935,36 @@ export function App() {
             </>
           )}
 
-          <label className="field-label">Work Email</label>
-          <input
-            className="input"
-            type="email"
-            autoComplete={authMode === 'signup' ? 'off' : 'email'}
-            placeholder="owner@yourbusiness.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
+          {authMode !== 'reset' && (
+            <>
+              <label className="field-label">Work Email</label>
+              <input
+                className="input"
+                type="email"
+                autoComplete={authMode === 'signup' ? 'off' : 'email'}
+                placeholder="owner@yourbusiness.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </>
+          )}
 
           {authMode !== 'forgot' && (
             <>
-              <label className="field-label">Password</label>
+              <label className="field-label">
+                {authMode === 'reset' ? 'New Password' : 'Password'}
+              </label>
               <input
                 className="input"
                 type="password"
-                autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                autoComplete={
+                  authMode === 'signup' || authMode === 'reset'
+                    ? 'new-password'
+                    : 'current-password'
+                }
                 placeholder={
-                  authMode === 'signup'
+                  authMode === 'signup' || authMode === 'reset'
                     ? 'Min 10 chars (upper, lower & number)'
                     : 'Enter your password'
                 }
@@ -934,7 +987,9 @@ export function App() {
                 ? 'Create Business Workspace'
                 : authMode === 'forgot'
                   ? 'Send Reset Link'
-                  : 'Sign In to VoxDesk AI'}
+                  : authMode === 'reset'
+                    ? 'Set New Password'
+                    : 'Sign In to VoxDesk AI'}
           </button>
 
           <div style={{ textAlign: 'center', marginTop: 12 }}>

@@ -305,3 +305,112 @@ export async function sendAppointmentConfirmationEmail(
     return { sent: false, provider: 'smtp' };
   }
 }
+
+function escapeHtmlBasic(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export async function sendPasswordResetEmail(payload: {
+  toEmail: string;
+  resetUrl: string;
+  fullName?: string;
+}): Promise<{ sent: boolean; provider: string }> {
+  const recipient = payload.toEmail.trim();
+  if (!recipient) {
+    return { sent: false, provider: 'none' };
+  }
+
+  const greetingName = payload.fullName?.trim() || 'there';
+  const subject = 'Reset your VoxDesk AI password';
+  const text = [
+    `Hi ${greetingName},`,
+    '',
+    'We received a request to reset your VoxDesk AI password.',
+    `Open this link to set a new password (valid for 1 hour): ${payload.resetUrl}`,
+    '',
+    'If you did not request this, you can safely ignore this email.',
+  ].join('\n');
+
+  const safeName = escapeHtmlBasic(greetingName);
+  const safeUrl = escapeHtmlBasic(payload.resetUrl);
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #0f172a;">
+      <h2 style="margin: 0 0 12px; font-size: 20px;">Reset your VoxDesk AI password</h2>
+      <p style="margin: 0 0 16px; line-height: 1.5;">Hi ${safeName},</p>
+      <p style="margin: 0 0 20px; line-height: 1.5;">We received a request to reset your password. Click the button below to choose a new password. This link expires in 1 hour.</p>
+      <p style="margin: 0 0 24px;">
+        <a href="${safeUrl}" style="display: inline-block; background: #0284c7; color: #ffffff; text-decoration: none; font-weight: 600; padding: 12px 20px; border-radius: 8px;">Set New Password</a>
+      </p>
+      <p style="margin: 0 0 8px; font-size: 13px; color: #475569;">If the button does not work, copy and paste this link into your browser:</p>
+      <p style="margin: 0 0 20px; font-size: 12px; word-break: break-all; color: #0369a1;">${safeUrl}</p>
+      <p style="margin: 0; font-size: 12px; color: #64748b;">If you did not request a password reset, you can safely ignore this email.</p>
+    </div>
+  `.trim();
+
+  const fromEmail = process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@voxdesk.ai';
+
+  const transporter = await getSmtpTransporter();
+  if (transporter) {
+    try {
+      await transporter.sendMail({
+        from: fromEmail,
+        to: recipient,
+        subject,
+        text,
+        html,
+      });
+      logger.info('email.password_reset.sent', { provider: 'smtp', toEmail: recipient });
+      return { sent: true, provider: 'smtp' };
+    } catch (error) {
+      logger.error('email.password_reset.failed', {
+        provider: 'smtp',
+        toEmail: recipient,
+        error,
+      });
+    }
+  }
+
+  const resendApiKey = process.env.RESEND_API_KEY?.trim();
+  if (resendApiKey) {
+    try {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: process.env.RESEND_FROM || fromEmail,
+          to: [recipient],
+          subject,
+          text,
+          html,
+        }),
+      });
+      if (response.ok) {
+        logger.info('email.password_reset.sent', { provider: 'resend', toEmail: recipient });
+        return { sent: true, provider: 'resend' };
+      }
+      logger.error('email.password_reset.failed', {
+        provider: 'resend',
+        toEmail: recipient,
+        status: response.status,
+      });
+      return { sent: false, provider: 'resend' };
+    } catch (error) {
+      logger.error('email.password_reset.failed', {
+        provider: 'resend',
+        toEmail: recipient,
+        error,
+      });
+      return { sent: false, provider: 'resend' };
+    }
+  }
+
+  return { sent: false, provider: 'none' };
+}

@@ -28,6 +28,7 @@ import {
 import { type CalendarAdapter, GoogleCalendarAdapter } from '../services/google-calendar-adapter.ts';
 import { LeadService } from '../services/lead-service.ts';
 import { getPerformanceMetrics, recordToolMetric } from '../services/metrics-service.ts';
+import { sendPasswordResetEmail } from '../services/email-service.ts';
 import { listGemini4Voices } from '../services/voice-catalog.ts';
 import {
   InMemorySuperAdminService,
@@ -391,6 +392,19 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
         const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
         await userRepository.createPasswordResetToken(user.id, tokenHash, expiresAt);
         logger.info('auth.password_reset.requested', { userId: user.id });
+
+        const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
+        if (!isTestEnv) {
+          const frontendUrl = (
+            process.env.FRONTEND_URL || 'https://voxdesk.abdulrehmanai.tech'
+          ).replace(/\/+$/, '');
+          const resetUrl = `${frontendUrl}/?resetToken=${encodeURIComponent(rawToken)}`;
+          await sendPasswordResetEmail({
+            toEmail: user.email,
+            resetUrl,
+            fullName: user.fullName,
+          });
+        }
       }
 
       return {
