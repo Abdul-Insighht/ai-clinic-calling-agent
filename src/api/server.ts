@@ -1136,6 +1136,42 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
       const logs = await superAdminService.listAuditLogs(Number.isFinite(limit) ? limit : 50);
       return { logs };
     });
+
+    protectedRoutes.get('/api/v1/super-admin/calls', superAdminOnly, async (req) => {
+      const q = (req.query ?? {}) as Record<string, string | undefined>;
+      const limit = q.limit ? Number.parseInt(q.limit, 10) : 50;
+      const calls = await superAdminService.listRecentCalls(Number.isFinite(limit) ? limit : 50);
+      return {
+        calls,
+        metrics: getPerformanceMetrics(),
+      };
+    });
+
+    protectedRoutes.post(
+      '/api/v1/super-admin/businesses/:id/reset-password',
+      superAdminOnly,
+      async (req, reply) => {
+        const { id } = req.params as { id: string };
+        const parsed = z.object({ newPassword: z.string().min(10).max(128) }).safeParse(req.body);
+        if (!parsed.success) {
+          return reply.code(400).send({ error: 'INVALID_PASSWORD_RESET_REQUEST' });
+        }
+        const strengthErr = validatePasswordStrength(parsed.data.newPassword);
+        if (strengthErr) {
+          return reply.code(400).send({ error: 'WEAK_PASSWORD', message: strengthErr });
+        }
+        const ok = await superAdminService.resetOwnerPassword({
+          businessId: id,
+          newPassword: parsed.data.newPassword,
+          actorUserId: req.auth!.sub,
+          ipAddress: req.ip,
+        });
+        if (!ok) {
+          return reply.code(404).send({ error: 'BUSINESS_OR_OWNER_NOT_FOUND' });
+        }
+        return { ok: true };
+      },
+    );
   });
 
   return app;

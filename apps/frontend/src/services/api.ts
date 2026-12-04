@@ -49,6 +49,17 @@ export type SuperAdminAuditLogItem = {
   createdAt: string;
 };
 
+export type SuperAdminCallItem = {
+  id: string;
+  businessId: string;
+  businessName: string;
+  roomName: string;
+  status: string;
+  startedAt: string;
+  endedAt: string | null;
+  durationSeconds: number | null;
+};
+
 export type BusinessProfile = {
   name: string;
   receptionistName: string;
@@ -313,6 +324,20 @@ export const api = {
     request<{ logs: SuperAdminAuditLogItem[] }>(
       `/api/v1/super-admin/audit-logs?limit=${limit}`,
       {},
+      token,
+    ),
+
+  getSuperAdminCalls: (token: string, limit = 50) =>
+    request<{ calls: SuperAdminCallItem[]; metrics: PerformanceMetrics }>(
+      `/api/v1/super-admin/calls?limit=${limit}`,
+      {},
+      token,
+    ),
+
+  resetSuperAdminBusinessPassword: (token: string, businessId: string, newPassword: string) =>
+    request<{ ok: boolean }>(
+      `/api/v1/super-admin/businesses/${encodeURIComponent(businessId)}/reset-password`,
+      { method: 'POST', body: JSON.stringify({ newPassword }) },
       token,
     ),
 

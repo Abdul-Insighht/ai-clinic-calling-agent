@@ -56,6 +56,17 @@ export type SuperAdminAuditLogItem = {
   createdAt: string;
 };
 
+export type SuperAdminCallItem = {
+  id: string;
+  businessId: string;
+  businessName: string;
+  roomName: string;
+  status: string;
+  startedAt: string;
+  endedAt: string | null;
+  durationSeconds: number | null;
+};
+
 export type CreateClientBusinessInput = {
   businessName: string;
   ownerFullName: string;
@@ -97,6 +108,13 @@ export interface SuperAdminService {
     ipAddress?: string | undefined;
   }): Promise<void>;
   listAuditLogs(limit?: number): Promise<SuperAdminAuditLogItem[]>;
+  listRecentCalls(limit?: number): Promise<SuperAdminCallItem[]>;
+  resetOwnerPassword(input: {
+    businessId: string;
+    newPassword: string;
+    actorUserId: string;
+    ipAddress?: string | undefined;
+  }): Promise<boolean>;
 }
 
 export class PostgresSuperAdminService implements SuperAdminService {
@@ -490,6 +508,82 @@ export class PostgresSuperAdminService implements SuperAdminService {
       createdAt: r.created_at.toISOString(),
     }));
   }
+
+  async listRecentCalls(limit = 50): Promise<SuperAdminCallItem[]> {
+    const pool = this.pool ?? getDbPool();
+    const safeLimit = Math.min(Math.max(limit, 1), 200);
+    const res = await pool.query<{
+      id: string;
+      business_id: string;
+      business_name: string;
+      livekit_room_name: string;
+      status: string;
+      started_at: Date;
+      ended_at: Date | null;
+      duration_seconds: number | null;
+    }>(
+      `
+      SELECT
+        c.id,
+        c.business_id,
+        b.name AS business_name,
+        c.livekit_room_name,
+        c.status,
+        c.started_at,
+        c.ended_at,
+        c.duration_seconds
+      FROM aibitsol.calls c
+      INNER JOIN aibitsol.businesses b ON b.id = c.business_id
+      ORDER BY c.started_at DESC
+      LIMIT $1
+      `,
+      [safeLimit],
+    );
+
+    return res.rows.map((r) => ({
+      id: r.id,
+      businessId: r.business_id,
+      businessName: r.business_name,
+      roomName: r.livekit_room_name,
+      status: r.status,
+      startedAt: r.started_at.toISOString(),
+      endedAt: r.ended_at ? r.ended_at.toISOString() : null,
+      durationSeconds: r.duration_seconds,
+    }));
+  }
+
+  async resetOwnerPassword(input: {
+    businessId: string;
+    newPassword: string;
+    actorUserId: string;
+    ipAddress?: string | undefined;
+  }): Promise<boolean> {
+    const pool = this.pool ?? getDbPool();
+    const res = await pool.query<{ id: string }>(
+      `
+      UPDATE aibitsol.users
+      SET password_hash = $2, updated_at = NOW()
+      WHERE id = (
+        SELECT id FROM aibitsol.users
+        WHERE business_id = $1 AND role IN ('owner', 'admin')
+        ORDER BY (role = 'owner') DESC, created_at ASC
+        LIMIT 1
+      )
+      RETURNING id
+      `,
+      [input.businessId, hashPassword(input.newPassword)],
+    );
+    if (res.rows.length === 0) return false;
+
+    await this.recordAuditLog({
+      actorUserId: input.actorUserId,
+      targetBusinessId: input.businessId,
+      action: 'business.owner_password_reset',
+      details: { targetUserId: res.rows[0]!.id },
+      ipAddress: input.ipAddress,
+    });
+    return true;
+  }
 }
 
 export class InMemorySuperAdminService implements SuperAdminService {
@@ -626,5 +720,36 @@ export class InMemorySuperAdminService implements SuperAdminService {
 
   async listAuditLogs(limit = 50): Promise<SuperAdminAuditLogItem[]> {
     return this.auditLogs.slice(0, limit);
+  }
+
+  async listRecentCalls(limit = 50): Promise<SuperAdminCallItem[]> {
+    return this.businesses.slice(0, limit).map((b) => ({
+      id: `call-${b.id.slice(0, 8)}`,
+      businessId: b.id,
+      businessName: b.name,
+      roomName: `room-${b.id.slice(0, 8)}`,
+      status: 'completed',
+      startedAt: b.createdAt,
+      endedAt: b.createdAt,
+      durationSeconds: 180,
+    }));
+  }
+
+  async resetOwnerPassword(input: {
+    businessId: string;
+    newPassword: string;
+    actorUserId: string;
+    ipAddress?: string | undefined;
+  }): Promise<boolean> {
+    const target = this.businesses.find((b) => b.id === input.businessId);
+    if (!target) return false;
+    await this.recordAuditLog({
+      actorUserId: input.actorUserId,
+      targetBusinessId: input.businessId,
+      action: 'business.owner_password_reset',
+      details: { businessName: target.name },
+      ipAddress: input.ipAddress,
+    });
+    return true;
   }
 }

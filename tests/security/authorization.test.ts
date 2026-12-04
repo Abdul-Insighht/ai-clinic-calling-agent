@@ -335,6 +335,32 @@ describe('Phase 6 — Single-business authentication, RBAC, and LiveKit token se
     expect(actions).toContain('business.impersonated');
     expect(actions).toContain('business.created');
 
+    // Calls & Diagnostics endpoint is super_admin only
+    const adminCallsBlocked = await app.inject({
+      method: 'GET',
+      url: '/api/v1/super-admin/calls',
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    expect(adminCallsBlocked.statusCode).toBe(403);
+
+    const superCallsRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/super-admin/calls',
+      headers: { authorization: `Bearer ${superToken}` },
+    });
+    expect(superCallsRes.statusCode).toBe(200);
+    expect((superCallsRes.json() as { calls: unknown[] }).calls.length).toBeGreaterThanOrEqual(1);
+
+    // Super Admin can reset client owner password (audited)
+    const resetRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/super-admin/businesses/${createdBiz.id}/reset-password`,
+      headers: { authorization: `Bearer ${superToken}` },
+      payload: { newPassword: 'NewStrongPassword123' },
+    });
+    expect(resetRes.statusCode).toBe(200);
+    expect((resetRes.json() as { ok: boolean }).ok).toBe(true);
+
     await app.close();
   });
 });

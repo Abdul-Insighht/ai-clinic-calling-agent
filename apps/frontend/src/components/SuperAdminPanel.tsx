@@ -2,7 +2,9 @@ import {
   Activity,
   Building2,
   Eye,
+  KeyRound,
   LogOut,
+  PhoneCall,
   Plus,
   RefreshCw,
   Search,
@@ -14,15 +16,21 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import {
   api,
   type AuthUser,
+  type PerformanceMetrics,
   type SuperAdminAuditLogItem,
   type SuperAdminBusinessSummary,
+  type SuperAdminCallItem,
   type SuperAdminOverview,
 } from '../services/api';
 
 type SuperAdminPanelProps = {
   token: string;
   user: AuthUser;
-  onInspectBusiness: (supportToken: string, supportUser: AuthUser) => void;
+  onInspectBusiness: (
+    supportToken: string,
+    supportUser: AuthUser,
+    initialSection?: 'overview' | 'playground',
+  ) => void;
   onLogout: () => void;
 };
 
@@ -32,10 +40,15 @@ export function SuperAdminPanel({
   onInspectBusiness,
   onLogout,
 }: SuperAdminPanelProps) {
-  const [tab, setTab] = useState<'overview' | 'businesses' | 'audit'>('businesses');
+  const [tab, setTab] = useState<'overview' | 'businesses' | 'calls' | 'audit'>('businesses');
   const [overview, setOverview] = useState<SuperAdminOverview | null>(null);
   const [businesses, setBusinesses] = useState<SuperAdminBusinessSummary[]>([]);
+  const [recentCalls, setRecentCalls] = useState<SuperAdminCallItem[]>([]);
+  const [perfMetrics, setPerfMetrics] = useState<PerformanceMetrics | null>(null);
   const [auditLogs, setAuditLogs] = useState<SuperAdminAuditLogItem[]>([]);
+  const [resetTarget, setResetTarget] = useState<SuperAdminBusinessSummary | null>(null);
+  const [resetPasswordValue, setResetPasswordValue] = useState('');
+  const [resettingPassword, setResettingPassword] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -61,17 +74,20 @@ export function SuperAdminPanel({
     setLoading(true);
     setError(null);
     try {
-      const [ovRes, bizRes, logRes] = await Promise.all([
+      const [ovRes, bizRes, callsRes, logRes] = await Promise.all([
         api.getSuperAdminOverview(token),
         api.listSuperAdminBusinesses(token, {
           q: search.trim() || undefined,
           status: statusFilter,
           planTier: planFilter,
         }),
+        api.getSuperAdminCalls(token, 50),
         api.getSuperAdminAuditLogs(token, 50),
       ]);
       setOverview(ovRes.overview);
       setBusinesses(bizRes.businesses);
+      setRecentCalls(callsRes.calls);
+      setPerfMetrics(callsRes.metrics);
       setAuditLogs(logRes.logs);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load Super Admin data');
@@ -132,13 +148,35 @@ export function SuperAdminPanel({
     }
   }
 
-  async function handleInspect(biz: SuperAdminBusinessSummary) {
+  async function handleInspect(
+    biz: SuperAdminBusinessSummary,
+    initialSection: 'overview' | 'playground' = 'overview',
+  ) {
     setError(null);
     try {
       const res = await api.impersonateBusiness(token, biz.id);
-      onInspectBusiness(res.accessToken, res.user);
+      onInspectBusiness(res.accessToken, res.user, initialSection);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not open inspect mode');
+    }
+  }
+
+  async function handleResetOwnerPassword(e: FormEvent) {
+    e.preventDefault();
+    if (!resetTarget) return;
+    setResettingPassword(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await api.resetSuperAdminBusinessPassword(token, resetTarget.id, resetPasswordValue);
+      setNotice(`Owner password reset for "${resetTarget.name}".`);
+      setResetTarget(null);
+      setResetPasswordValue('');
+      void loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not reset owner password');
+    } finally {
+      setResettingPassword(false);
     }
   }
 
@@ -175,6 +213,13 @@ export function SuperAdminPanel({
             onClick={() => setTab('businesses')}
           >
             <Building2 size={14} /> Businesses ({overview?.totalBusinesses ?? businesses.length})
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${tab === 'calls' ? '' : 'btn-secondary'}`}
+            onClick={() => setTab('calls')}
+          >
+            <PhoneCall size={14} /> Live Calls &amp; Diagnostics
           </button>
           <button
             type="button"
@@ -496,6 +541,17 @@ export function SuperAdminPanel({
                     </td>
                     <td>
                       <strong>{biz.minutesUsedThisMonth}</strong> / {biz.monthlyMinuteLimit} min
+                      {biz.monthlyMinuteLimit > 0 &&
+                      biz.minutesUsedThisMonth >= biz.monthlyMinuteLimit ? (
+                        <div style={{ marginTop: 3 }}>
+                          <span className="badge badge-warn">Quota Reached</span>
+                        </div>
+                      ) : biz.monthlyMinuteLimit > 0 &&
+                        biz.minutesUsedThisMonth / biz.monthlyMinuteLimit >= 0.8 ? (
+                        <div style={{ marginTop: 3 }}>
+                          <span className="badge badge-info">Near Limit</span>
+                        </div>
+                      ) : null}
                     </td>
                     <td>
                       {biz.totalCalls} calls · {biz.totalAppointments} booked
@@ -518,11 +574,30 @@ export function SuperAdminPanel({
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         <button
                           type="button"
+                          className="btn btn-sm"
+                          onClick={() => void handleInspect(biz, 'playground')}
+                          title="Launch Voice Playground for this business"
+                        >
+                          <PhoneCall size={13} /> Test Call
+                        </button>
+                        <button
+                          type="button"
                           className="btn btn-secondary btn-sm"
-                          onClick={() => void handleInspect(biz)}
+                          onClick={() => void handleInspect(biz, 'overview')}
                           title="Inspect this client's admin workspace"
                         >
                           <Eye size={13} /> Inspect
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
+                            setResetTarget(biz);
+                            setResetPasswordValue('');
+                          }}
+                          title="Reset owner password"
+                        >
+                          <KeyRound size={13} /> Reset PW
                         </button>
                         <button
                           type="button"
@@ -546,7 +621,104 @@ export function SuperAdminPanel({
         </div>
       )}
 
-      {/* TAB 2: PLATFORM METRICS */}
+      {/* TAB 2: LIVE CALLS & DIAGNOSTICS */}
+      {tab === 'calls' && (
+        <div className="card">
+          <div className="card-header">
+            <div>
+              <h3>Live Calls &amp; Developer Diagnostics</h3>
+              <div className="muted">
+                Platform-wide call sessions, tool execution latency, and Neon DB pool health
+              </div>
+            </div>
+          </div>
+
+          {perfMetrics && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+                gap: 10,
+                marginBottom: 16,
+              }}
+            >
+              <div className="card" style={{ padding: 12 }}>
+                <div className="muted" style={{ fontSize: 11.5 }}>AVG TOOL LATENCY</div>
+                <div style={{ fontSize: 20, fontWeight: 700 }}>
+                  {perfMetrics.avgToolDurationMs != null ? `${perfMetrics.avgToolDurationMs}ms` : '—'}
+                </div>
+              </div>
+              <div className="card" style={{ padding: 12 }}>
+                <div className="muted" style={{ fontSize: 11.5 }}>P95 TOOL LATENCY</div>
+                <div style={{ fontSize: 20, fontWeight: 700 }}>
+                  {perfMetrics.p95ToolDurationMs != null ? `${perfMetrics.p95ToolDurationMs}ms` : '—'}
+                </div>
+              </div>
+              <div className="card" style={{ padding: 12 }}>
+                <div className="muted" style={{ fontSize: 11.5 }}>TOOL SUCCESS RATE</div>
+                <div style={{ fontSize: 20, fontWeight: 700 }}>
+                  {perfMetrics.toolSuccessRate != null
+                    ? `${Math.round(perfMetrics.toolSuccessRate * 100)}%`
+                    : '—'}
+                </div>
+              </div>
+              <div className="card" style={{ padding: 12 }}>
+                <div className="muted" style={{ fontSize: 11.5 }}>NEON DB POOL</div>
+                <div style={{ fontSize: 16, fontWeight: 700 }}>
+                  {perfMetrics.dbPool
+                    ? `${perfMetrics.dbPool.total} total · ${perfMetrics.dbPool.idle} idle`
+                    : '—'}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Business</th>
+                  <th>Room Name</th>
+                  <th>Status</th>
+                  <th>Duration</th>
+                  <th>Started At</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recentCalls.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="muted">No call sessions recorded yet.</td>
+                  </tr>
+                ) : (
+                  recentCalls.map((c) => (
+                    <tr key={c.id}>
+                      <td><strong>{c.businessName}</strong></td>
+                      <td className="muted" style={{ fontSize: 12 }}>{c.roomName}</td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            c.status === 'completed'
+                              ? 'badge-ok'
+                              : c.status === 'active'
+                                ? 'badge-info'
+                                : 'badge-warn'
+                          }`}
+                        >
+                          {c.status}
+                        </span>
+                      </td>
+                      <td>{c.durationSeconds != null ? `${c.durationSeconds}s` : '—'}</td>
+                      <td>{new Date(c.startedAt).toLocaleString()}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: PLATFORM METRICS */}
       {tab === 'overview' && overview && (
         <div className="card">
           <h3>Platform Economics & Health Summary</h3>
@@ -621,6 +793,55 @@ export function SuperAdminPanel({
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* Reset Owner Password Modal */}
+      {resetTarget && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(2, 6, 23, 0.72)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+            zIndex: 50,
+          }}
+        >
+          <form
+            className="card"
+            onSubmit={handleResetOwnerPassword}
+            style={{ width: '100%', maxWidth: 420 }}
+          >
+            <h3 style={{ marginTop: 0 }}>Reset Owner Password</h3>
+            <p className="muted" style={{ fontSize: 13 }}>
+              Set a new temporary password for <strong>{resetTarget.name}</strong> (
+              {resetTarget.ownerEmail ?? 'owner'}).
+            </p>
+            <label className="field-label">New Password (10+ chars, upper, lower, number)</label>
+            <input
+              className="input"
+              type="password"
+              autoComplete="new-password"
+              value={resetPasswordValue}
+              onChange={(e) => setResetPasswordValue(e.target.value)}
+              required
+            />
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 10 }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setResetTarget(null)}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-sm" disabled={resettingPassword}>
+                {resettingPassword ? 'Resetting...' : 'Confirm Reset'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

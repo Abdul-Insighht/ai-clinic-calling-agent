@@ -680,7 +680,11 @@ export function App() {
     setUser(null);
   }
 
-  function handleInspectBusiness(supportToken: string, supportUser: AuthUser) {
+  function handleInspectBusiness(
+    supportToken: string,
+    supportUser: AuthUser,
+    initialSection: 'overview' | 'playground' = 'overview',
+  ) {
     if (token && user && user.role === 'super_admin') {
       sessionStorage.setItem('voxdesk_super_token', token);
       sessionStorage.setItem('voxdesk_super_user', JSON.stringify(user));
@@ -689,7 +693,7 @@ export function App() {
     sessionStorage.setItem('voxdesk_user', JSON.stringify(supportUser));
     setToken(supportToken);
     setUser(supportUser);
-    setSection('overview');
+    setSection(initialSection);
   }
 
   function handleExitInspectMode() {
@@ -806,7 +810,11 @@ export function App() {
 
     return (
       <div className="login-shell">
-        <form className="login-card" onSubmit={onSubmitAuth}>
+        <form
+          className="login-card"
+          onSubmit={onSubmitAuth}
+          autoComplete={authMode === 'signup' ? 'off' : 'on'}
+        >
           <div className="login-brand">
             <div className="brand-mark">
               <Sparkles size={18} />
@@ -824,6 +832,8 @@ export function App() {
               style={{ flex: 1 }}
               onClick={() => {
                 setAuthMode('signin');
+                setEmail('');
+                setPassword('');
                 setLoginError(null);
                 setAuthNotice(null);
               }}
@@ -836,6 +846,10 @@ export function App() {
               style={{ flex: 1 }}
               onClick={() => {
                 setAuthMode('signup');
+                setEmail('');
+                setPassword('');
+                setBusinessName('');
+                setFullName('');
                 setLoginError(null);
                 setAuthNotice(null);
               }}
@@ -882,6 +896,7 @@ export function App() {
           <input
             className="input"
             type="email"
+            autoComplete={authMode === 'signup' ? 'off' : 'email'}
             placeholder="owner@yourbusiness.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -894,6 +909,7 @@ export function App() {
               <input
                 className="input"
                 type="password"
+                autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
                 placeholder={
                   authMode === 'signup'
                     ? 'Min 10 chars (upper, lower & number)'
