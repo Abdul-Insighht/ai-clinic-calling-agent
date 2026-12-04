@@ -199,7 +199,7 @@ export function App() {
     if (typeof window === 'undefined') return '';
     return new URLSearchParams(window.location.search).get('resetToken') ?? '';
   });
-  const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'forgot' | 'reset'>(() => {
+  const [authMode, setAuthMode] = useState<'signin' | 'forgot' | 'reset'>(() => {
     if (
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('resetToken')
@@ -210,8 +210,6 @@ export function App() {
   });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [businessName, setBusinessName] = useState('');
-  const [fullName, setFullName] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [authSubmitting, setAuthSubmitting] = useState(false);
@@ -665,31 +663,6 @@ export function App() {
     }
   }
 
-  async function handleRegister(e: FormEvent) {
-    e.preventDefault();
-    setLoginError(null);
-    setAuthNotice(null);
-    setAuthSubmitting(true);
-    try {
-      const result = await api.register({
-        businessName,
-        fullName,
-        email,
-        password,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Chicago',
-      });
-      sessionStorage.setItem('voxdesk_token', result.accessToken);
-      sessionStorage.setItem('voxdesk_user', JSON.stringify(result.user));
-      setToken(result.accessToken);
-      setUser(result.user);
-      setMobileNavOpen(false);
-    } catch (err) {
-      setLoginError(err instanceof Error ? err.message : 'Registration failed');
-    } finally {
-      setAuthSubmitting(false);
-    }
-  }
-
   async function handleForgotPassword(e: FormEvent) {
     e.preventDefault();
     setLoginError(null);
@@ -897,20 +870,18 @@ export function App() {
 
   if (!token || !user) {
     const onSubmitAuth =
-      authMode === 'signup'
-        ? handleRegister
-        : authMode === 'forgot'
-          ? handleForgotPassword
-          : authMode === 'reset'
-            ? handleResetPassword
-            : handleLogin;
+      authMode === 'forgot'
+        ? handleForgotPassword
+        : authMode === 'reset'
+          ? handleResetPassword
+          : handleLogin;
 
     return (
       <div className="login-shell">
         <form
           className="login-card"
           onSubmit={onSubmitAuth}
-          autoComplete={authMode === 'signup' || authMode === 'reset' ? 'off' : 'on'}
+          autoComplete={authMode === 'reset' ? 'off' : 'on'}
         >
           <div className="login-brand">
             <div className="brand-mark">
@@ -922,74 +893,16 @@ export function App() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 6, marginBottom: 16 }}>
-            <button
-              type="button"
-              className={`btn btn-sm ${authMode === 'signin' ? '' : 'btn-secondary'}`}
-              style={{ flex: 1 }}
-              onClick={() => {
-                setAuthMode('signin');
-                setEmail('');
-                setPassword('');
-                setLoginError(null);
-                setAuthNotice(null);
-              }}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${authMode === 'signup' ? '' : 'btn-secondary'}`}
-              style={{ flex: 1 }}
-              onClick={() => {
-                setAuthMode('signup');
-                setEmail('');
-                setPassword('');
-                setBusinessName('');
-                setFullName('');
-                setLoginError(null);
-                setAuthNotice(null);
-              }}
-            >
-              Create Account
-            </button>
-          </div>
-
           <p className="muted" style={{ marginTop: 0, marginBottom: 16 }}>
-            {authMode === 'signup'
-              ? 'Create your business workspace and launch your 24/7 AI voice receptionist.'
-              : authMode === 'forgot'
-                ? 'Enter your account email and we will send you a password reset link.'
-                : authMode === 'reset'
-                  ? 'Enter a new password for your VoxDesk AI account.'
-                  : 'Sign in with your organization credentials to manage your AI agent and bookings.'}
+            {authMode === 'forgot'
+              ? 'Enter your account email and we will send you a password reset link.'
+              : authMode === 'reset'
+                ? 'Enter a new password for your VoxDesk AI account.'
+                : 'Sign in with your organization credentials to manage your AI agent and bookings.'}
           </p>
 
           {loginError && <div className="error-box">{loginError}</div>}
           {authNotice && <div className="success-box">{authNotice}</div>}
-
-          {authMode === 'signup' && (
-            <>
-              <label className="field-label">Business / Organization Name</label>
-              <input
-                className="input"
-                type="text"
-                placeholder="e.g. North Texas HVAC or CareFirst Clinic"
-                value={businessName}
-                onChange={(e) => setBusinessName(e.target.value)}
-                required
-              />
-              <label className="field-label">Your Full Name</label>
-              <input
-                className="input"
-                type="text"
-                placeholder="e.g. John Smith"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                required
-              />
-            </>
-          )}
 
           {authMode !== 'reset' && (
             <>
@@ -997,7 +910,7 @@ export function App() {
               <input
                 className="input"
                 type="email"
-                autoComplete={authMode === 'signup' ? 'off' : 'email'}
+                autoComplete="email"
                 placeholder="owner@yourbusiness.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -1014,13 +927,9 @@ export function App() {
               <input
                 className="input"
                 type="password"
-                autoComplete={
-                  authMode === 'signup' || authMode === 'reset'
-                    ? 'new-password'
-                    : 'current-password'
-                }
+                autoComplete={authMode === 'reset' ? 'new-password' : 'current-password'}
                 placeholder={
-                  authMode === 'signup' || authMode === 'reset'
+                  authMode === 'reset'
                     ? 'Min 10 chars (upper, lower & number)'
                     : 'Enter your password'
                 }
@@ -1039,13 +948,11 @@ export function App() {
           >
             {authSubmitting
               ? 'Please wait...'
-              : authMode === 'signup'
-                ? 'Create Business Workspace'
-                : authMode === 'forgot'
-                  ? 'Send Reset Link'
-                  : authMode === 'reset'
-                    ? 'Set New Password'
-                    : 'Sign In to VoxDesk AI'}
+              : authMode === 'forgot'
+                ? 'Send Reset Link'
+                : authMode === 'reset'
+                  ? 'Set New Password'
+                  : 'Sign In to VoxDesk AI'}
           </button>
 
           <div style={{ textAlign: 'center', marginTop: 12 }}>
@@ -1537,14 +1444,12 @@ export function App() {
                     </div>
                   </div>
                   <span
-                    className={`badge ${
-                      callSnap.status === 'connected' ? 'badge-danger' : 'badge-accent'
-                    }`}
+                    className={`badge ${callSnap.status === 'connected' ? 'badge-danger' : 'badge-accent'
+                      }`}
                   >
                     <span
-                      className={`status-dot ${
-                        callSnap.status === 'connected' ? 'danger' : 'accent'
-                      }`}
+                      className={`status-dot ${callSnap.status === 'connected' ? 'danger' : 'accent'
+                        }`}
                     />
                     {callSnap.status === 'connected' ? 'Live' : 'Ready'}
                   </span>
@@ -1657,7 +1562,7 @@ export function App() {
                       <span
                         className={
                           subscription.monthlyMinuteLimit > 0 &&
-                          subscription.minutesUsedThisMonth >= subscription.monthlyMinuteLimit * 0.8
+                            subscription.minutesUsedThisMonth >= subscription.monthlyMinuteLimit * 0.8
                             ? 'badge badge-danger'
                             : 'muted'
                         }
@@ -2324,13 +2229,12 @@ export function App() {
                               <td>{appt.reason}</td>
                               <td>
                                 <span
-                                  className={`badge ${
-                                    appt.status === 'cancelled' || appt.status === 'failed'
-                                      ? 'badge-danger'
-                                      : appt.status === 'confirmed'
-                                        ? 'badge-ok'
-                                        : 'badge-accent'
-                                  }`}
+                                  className={`badge ${appt.status === 'cancelled' || appt.status === 'failed'
+                                    ? 'badge-danger'
+                                    : appt.status === 'confirmed'
+                                      ? 'badge-ok'
+                                      : 'badge-accent'
+                                    }`}
                                 >
                                   {appt.status}
                                 </span>
@@ -2586,11 +2490,10 @@ export function App() {
                           </td>
                           <td>
                             <span
-                              className={`badge ${
-                                call.status === 'completed' || call.status === 'active'
-                                  ? 'badge-ok'
-                                  : ''
-                              }`}
+                              className={`badge ${call.status === 'completed' || call.status === 'active'
+                                ? 'badge-ok'
+                                : ''
+                                }`}
                             >
                               {call.status}
                             </span>
