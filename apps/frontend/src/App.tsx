@@ -75,6 +75,65 @@ type Section =
   | 'policies'
   | 'team';
 
+const LANGUAGE_PRESETS: { value: string; label: string; languages: string[] }[] = [
+  { value: 'english', label: 'English (US)', languages: ['English'] },
+  {
+    value: 'english-urdu',
+    label: 'English + Urdu (Bilingual)',
+    languages: ['English', 'Urdu'],
+  },
+  {
+    value: 'multilingual',
+    label: 'All languages (Multilingual)',
+    languages: ['Multilingual'],
+  },
+  { value: 'french', label: 'French', languages: ['French'] },
+  { value: 'german', label: 'German', languages: ['German'] },
+  { value: 'italian', label: 'Italian', languages: ['Italian'] },
+  { value: 'korean', label: 'Korean', languages: ['Korean'] },
+  { value: 'spanish', label: 'Spanish', languages: ['Spanish'] },
+  { value: 'japanese', label: 'Japanese', languages: ['Japanese'] },
+  { value: 'hindi', label: 'Hindi', languages: ['Hindi'] },
+  { value: 'portuguese', label: 'Portuguese', languages: ['Portuguese'] },
+  { value: 'chinese', label: 'Chinese', languages: ['Chinese'] },
+];
+
+function languagePresetValue(languages: string[] | undefined): string {
+  const normalized = (languages?.length ? languages : ['English'])
+    .map((language) => {
+      const value = language.trim().toLowerCase();
+      return value === 'all languages' || value === 'all' ? 'multilingual' : value;
+    })
+    .sort();
+  return (
+    LANGUAGE_PRESETS.find(
+      (preset) =>
+        preset.languages.length === normalized.length &&
+        [...preset.languages]
+          .map((language) => language.toLowerCase())
+          .sort()
+          .every((language, index) => language === normalized[index]),
+    )?.value ?? 'custom'
+  );
+}
+
+function supportedLanguagesLabel(languages: string[] | undefined): string {
+  const value = languagePresetValue(languages);
+  const preset = LANGUAGE_PRESETS.find((option) => option.value === value);
+  return (
+    preset?.label ??
+    (languages?.filter((language) => language.trim()).join(' + ') || 'English (US)')
+  );
+}
+
+function languagePolicySummary(languages: string[] | undefined): string {
+  const value = languagePresetValue(languages);
+  if (value === 'english') return 'English-only polite enforcement';
+  if (value === 'english-urdu') return 'Bilingual English & Pakistani Urdu enforcement';
+  if (value === 'multilingual') return 'Multilingual (all supported languages)';
+  return `Active language policy: ${supportedLanguagesLabel(languages)}`;
+}
+
 const DEFAULT_CHANNEL_SETTINGS: ChannelSettings = {
   inboundPhone: '+1 (240) 212-4068',
   outboundCallerId: '+1 (240) 212-4068',
@@ -265,7 +324,7 @@ export function App() {
     appointmentDurationMinutes: number;
     enforceServiceArea: boolean;
     askCallerAddress: boolean;
-    bilingualUrdu: boolean;
+    supportedLanguages: string[];
     faqs: Array<{ question: string; answer: string }>;
     services: string[];
     hours: Record<string, string>;
@@ -373,7 +432,9 @@ export function App() {
       appointmentDurationMinutes: biz.appointmentDurationMinutes ?? 60,
       enforceServiceArea: Boolean(biz.enforceServiceArea ?? false),
       askCallerAddress: biz.askCallerAddress ?? true,
-      bilingualUrdu: (biz.supportedLanguages ?? []).some((l) => l.toLowerCase() === 'urdu'),
+      supportedLanguages: biz.supportedLanguages?.length
+        ? [...biz.supportedLanguages]
+        : ['English'],
       faqs: biz.faqs ? [...biz.faqs] : [],
       services: [...biz.services],
       hours: { ...biz.hours },
@@ -774,7 +835,7 @@ export function App() {
         appointmentDurationMinutes: profileForm.appointmentDurationMinutes,
         enforceServiceArea: profileForm.enforceServiceArea,
         askCallerAddress: profileForm.askCallerAddress,
-        supportedLanguages: profileForm.bilingualUrdu ? ['English', 'Urdu'] : ['English'],
+        supportedLanguages: profileForm.supportedLanguages,
         faqs: profileForm.faqs,
         services: profileForm.services,
         hours: profileForm.hours,
@@ -1619,7 +1680,9 @@ export function App() {
                 </div>
                 <div className="pill-list" style={{ marginBottom: 14 }}>
                   <span className="badge">Voice: {business?.aiVoice ?? 'Puck'}</span>
-                  <span className="badge">English (US)</span>
+                  <span className="badge">
+                    {supportedLanguagesLabel(business?.supportedLanguages)}
+                  </span>
                   <span className="badge">Gemini Native Audio</span>
                 </div>
                 <button
@@ -1709,17 +1772,29 @@ export function App() {
                     <label className="field-label">Supported Languages</label>
                     <select
                       className="select"
-                      value={profileForm.bilingualUrdu ? 'bilingual' : 'english'}
+                      value={languagePresetValue(profileForm.supportedLanguages)}
                       disabled={!canEdit}
                       onChange={(e) =>
-                        setProfileForm({
-                          ...profileForm,
-                          bilingualUrdu: e.target.value === 'bilingual',
+                        setProfileForm((current) => {
+                          const selected = LANGUAGE_PRESETS.find(
+                            (preset) => preset.value === e.target.value,
+                          );
+                          return current && selected
+                            ? { ...current, supportedLanguages: [...selected.languages] }
+                            : current;
                         })
                       }
                     >
-                      <option value="english">English Only</option>
-                      <option value="bilingual">English + Pakistani Urdu (Bilingual)</option>
+                      {languagePresetValue(profileForm.supportedLanguages) === 'custom' && (
+                        <option value="custom">
+                          Custom: {supportedLanguagesLabel(profileForm.supportedLanguages)}
+                        </option>
+                      )}
+                      {LANGUAGE_PRESETS.map((preset) => (
+                        <option key={preset.value} value={preset.value}>
+                          {preset.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -1800,8 +1875,34 @@ export function App() {
               />
 
               <label className="field-label">Language</label>
-              <select className="select" value="en-US" disabled>
-                <option value="en-US">English (US) — Phase 1</option>
+              <select
+                className="select"
+                value={languagePresetValue(
+                  profileForm?.supportedLanguages ?? business?.supportedLanguages,
+                )}
+                disabled={!canEdit || !profileForm}
+                onChange={(e) =>
+                  setProfileForm((current) => {
+                    const selected = LANGUAGE_PRESETS.find(
+                      (preset) => preset.value === e.target.value,
+                    );
+                    return current && selected
+                      ? { ...current, supportedLanguages: [...selected.languages] }
+                      : current;
+                  })
+                }
+              >
+                {profileForm &&
+                  languagePresetValue(profileForm.supportedLanguages) === 'custom' && (
+                    <option value="custom">
+                      Custom: {supportedLanguagesLabel(profileForm.supportedLanguages)}
+                    </option>
+                  )}
+                {LANGUAGE_PRESETS.map((preset) => (
+                  <option key={preset.value} value={preset.value}>
+                    {preset.label}
+                  </option>
+                ))}
               </select>
 
               <label className="field-label">Voice</label>
@@ -1862,7 +1963,7 @@ export function App() {
 
               <label className="field-label">Experience Mode</label>
               <div className="input" style={{ marginBottom: 14, color: 'var(--muted)' }}>
-                Voice Only — Native Audio, no avatar
+                Voice Only — Gemini Native Audio
               </div>
 
               {canEdit && profileForm && (
@@ -1915,7 +2016,7 @@ export function App() {
                   <div className="muted" style={{ fontSize: 12.5 }}>
                     {callMode === 'outbound'
                       ? `Dialing ${outboundTestNumber} · `
-                      : 'English (US) · '}
+                      : `${supportedLanguagesLabel(profileForm?.supportedLanguages ?? business?.supportedLanguages)} · `}
                     Voice: {business?.aiVoice ?? 'Puck'}
                   </div>
                 </div>
@@ -2786,7 +2887,7 @@ export function App() {
                 <div>
                   <div style={{ fontSize: 13.5, fontWeight: 500 }}>Language Guardrail</div>
                   <div className="muted" style={{ fontSize: 12 }}>
-                    English-only polite enforcement (Phase 1 release)
+                    {languagePolicySummary(profileForm.supportedLanguages)}
                   </div>
                 </div>
                 <span className="badge badge-accent">Strict</span>

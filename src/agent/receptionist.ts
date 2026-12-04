@@ -57,6 +57,16 @@ export function createReceptionistAgent(options: ReceptionistAgentOptions = {}) 
     businessId: NORTHSTAR_BUSINESS_ID,
   };
   const business = options.business ?? demoBusiness;
+  const organizationSpec =
+    business.organizationSpec && business.supportedLanguages?.length
+      ? {
+          ...business.organizationSpec,
+          aiInstructions: {
+            ...business.organizationSpec.aiInstructions,
+            languages: business.supportedLanguages,
+          },
+        }
+      : business.organizationSpec;
   if (context.askCallerAddress === undefined) {
     context.askCallerAddress =
       typeof business.askCallerAddress === 'boolean'
@@ -96,8 +106,8 @@ export function createReceptionistAgent(options: ReceptionistAgentOptions = {}) 
   });
 
   return Agent.create({
-    instructions: business.organizationSpec
-      ? compileOrganizationPrompt(business.organizationSpec)
+    instructions: organizationSpec
+      ? compileOrganizationPrompt(organizationSpec)
       : buildReceptionistPrompt(business),
 
     tools: [

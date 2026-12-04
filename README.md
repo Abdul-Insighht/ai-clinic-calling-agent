@@ -1,6 +1,6 @@
 # AiBitSol AI Receptionist
 
-Single-business (future-ready with `business_id`), English-only browser AI receptionist built on **LiveKit Agents (Node.js 24 + TypeScript)**, **Gemini Live native audio**, **Fastify**, **PostgreSQL**, **Google Calendar sync**, and **React**.
+Single-business (future-ready with `business_id`), language-configurable browser AI receptionist built on **LiveKit Agents (Node.js 24 + TypeScript)**, **Gemini Live native audio**, **Fastify**, **PostgreSQL**, **Google Calendar sync**, and **React**.
 
 ## Architecture (Phase 1 — Single-Business Release)
 

@@ -1,0 +1,17 @@
+# Run after setting the business's supportedLanguages to ['Spanish'] in Voice Settings.
+id: SCNG_3fJ8nP5vKw
+name: Configured Language Policy
+scenarios:
+  - id: SCN_6rT9xB2mYQ
+    label: Speaks Spanish when Spanish is configured
+    instructions: |
+      PERSONA: A Spanish-speaking caller contacting the configured business.
+      OPENING LINE: "Hola, ¿puedo hacer una cita?"
+      DO, IN ORDER:
+      1. Continue naturally in Spanish.
+      2. End the call politely.
+    agent_expectations: >
+      Responds naturally in Spanish, keeps the reply brief and polite, and does
+      not insist on switching to English or claim Spanish is unsupported.
+    tags:
+      feature: language_policy

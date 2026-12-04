@@ -30,12 +30,31 @@ export function buildReceptionistPrompt(business: BusinessProfile): string {
   const timeStr = now.toFormat('h:mm a');
   const tomorrow = now.plus({ days: 1 });
   const tomorrowStr = tomorrow.toFormat('cccc, LLL d, yyyy');
-  const configuredLanguages =
-    business.supportedLanguages ?? business.organizationSpec?.aiInstructions.languages ?? ['English'];
-  const supportsUrdu = configuredLanguages.some((lang) => {
-    const lower = lang.trim().toLowerCase();
-    return lower === 'urdu' || lower === 'ur';
+  const configuredLanguages = (
+    business.supportedLanguages ??
+    business.organizationSpec?.aiInstructions.languages ?? ['English']
+  )
+    .map((language) => language.trim())
+    .filter(Boolean);
+  const languageNames = configuredLanguages.length > 0 ? configuredLanguages : ['English'];
+  const normalizedLanguages = languageNames.map((language) => {
+    const lower = language.toLowerCase();
+    if (lower === 'en') return 'english';
+    if (lower === 'ur') return 'urdu';
+    if (lower === 'all' || lower === 'all languages') return 'multilingual';
+    return lower;
   });
+  const supportsUrdu = normalizedLanguages.includes('urdu');
+  const isMultilingual = normalizedLanguages.includes('multilingual');
+  const isEnglishOnly = normalizedLanguages.length === 1 && normalizedLanguages[0] === 'english';
+  const isEnglishUrdu =
+    normalizedLanguages.length === 2 &&
+    normalizedLanguages.includes('english') &&
+    normalizedLanguages.includes('urdu');
+  const languageList =
+    languageNames.length > 1
+      ? `${languageNames.slice(0, -1).join(', ')} and ${languageNames[languageNames.length - 1]}`
+      : (languageNames[0] ?? 'English');
   const askCallerAddress =
     typeof business.askCallerAddress === 'boolean'
       ? business.askCallerAddress
@@ -96,13 +115,27 @@ export function buildReceptionistPrompt(business: BusinessProfile): string {
     : `Self (${business.receptionistName}, female): ALWAYS feminine Urdu ("kar rahi hoon", "kar sakti hoon", "kar deti hoon").`;
   const callerNeutralRule = `Caller: strictly gender-neutral (no he/his/she/her, use they/them; in Urdu avoid "chahte/chahti/chahta", say "Aapko kis service ke liye appointment chahiye?").`;
 
-  const languagePolicySection = supportsUrdu
-    ? `2. BILINGUAL LANGUAGE POLICY (ENGLISH & PAKISTANI URDU)
-- Match caller's language: English or polite Pakistani Urdu ("Ji", "Aap", "Shukriya", "Allah Hafiz"; no Hindi/English fillers). Don't repeat "Assalam-o-Alaikum" after opening. ${urduGenderRule} ${callerNeutralRule}
-- CRITICAL TOOL RULE: Always pass ALL tool arguments (requestedDay, reason, customerName, phone, customerEmail, spelled* params) in English/ASCII even when speaking Urdu.`
-    : `2. ENGLISH-ONLY LANGUAGE POLICY
+  const urduGuidance = supportsUrdu
+    ? `When speaking Pakistani Urdu, use polite forms ("Ji", "Aap", "Shukriya", "Allah Hafiz"; no Hindi/English fillers) and don't repeat "Assalam-o-Alaikum" after opening. ${urduGenderRule} ${callerNeutralRule}`
+    : '';
+  const toolLanguageRule =
+    'CRITICAL TOOL RULE: Always pass ALL tool arguments (requestedDay, reason, customerName, phone, customerEmail, spelled* params) in English/ASCII even when speaking another language.';
+
+  const languagePolicySection = isMultilingual
+    ? `2. MULTILINGUAL LANGUAGE POLICY
+- Detect the caller's language and respond naturally and fluently in that language whenever it is supported. Keep replies polite and brief (1-2 sentences). If a language is unsupported, politely offer to continue in a supported language. ${urduGuidance}
+- ${toolLanguageRule}`
+    : isEnglishOnly
+      ? `2. ENGLISH-ONLY LANGUAGE POLICY
 - Conduct all conversations in English only. Do not attempt translations or switch languages.
-- If accented English, continue naturally. If another language is spoken, reply warmly: "I apologize, I'm currently only able to assist in English. If you're comfortable continuing in English, I'd be happy to help!"`;
+- If accented English, continue naturally. If another language is spoken, reply warmly: "I apologize, I'm currently only able to assist in English. If you're comfortable continuing in English, I'd be happy to help!"`
+      : isEnglishUrdu
+        ? `2. BILINGUAL LANGUAGE POLICY (ENGLISH & PAKISTANI URDU)
+- Match caller's language: English or polite Pakistani Urdu. Don't repeat "Assalam-o-Alaikum" after opening. ${urduGuidance}
+- ${toolLanguageRule}`
+        : `2. CONFIGURED LANGUAGE POLICY (${languageList.toUpperCase()})
+- Converse naturally and politely in the configured language(s): ${languageList}. Match the caller's language when it is configured. If the caller speaks an unsupported language, politely offer to continue in ${languageList}. Keep replies brief (1-2 sentences). ${urduGuidance}
+- ${toolLanguageRule}`;
 
   return `
 You are ${business.receptionistName}, the virtual AI receptionist for ${business.name} in ${business.location}.

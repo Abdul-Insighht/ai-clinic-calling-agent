@@ -3,7 +3,7 @@ import { buildReceptionistPrompt } from '../../src/agent/prompt.ts';
 import { demoBusiness } from '../../src/business/demo-business.ts';
 import type { BusinessProfile } from '../../src/models/business.ts';
 
-describe('Phase 2 — English-only structured receptionist prompt', () => {
+describe('Phase 2 — language-configurable structured receptionist prompt', () => {
   const prompt = buildReceptionistPrompt(demoBusiness);
 
   it('contains all 11 required structured sections', () => {
@@ -82,8 +82,54 @@ describe('Phase 2 — English-only structured receptionist prompt', () => {
     });
     expect(bilingualPrompt).toContain('2. BILINGUAL LANGUAGE POLICY (ENGLISH & PAKISTANI URDU)');
     expect(bilingualPrompt).toContain('Pakistani Urdu');
-    expect(bilingualPrompt).toContain('CRITICAL TOOL RULE: Always pass ALL tool arguments');
+    expect(bilingualPrompt).toContain(
+      'CRITICAL TOOL RULE: Always pass ALL tool arguments (requestedDay, reason, customerName, phone, customerEmail, spelled* params) in English/ASCII',
+    );
+    expect(bilingualPrompt).toContain('ALWAYS feminine Urdu');
     expect(bilingualPrompt).not.toContain('Conduct all conversations in English only.');
     expect(bilingualPrompt.length).toBeLessThan(6900);
   });
+
+  it('uses the masculine Urdu self-reference for a masculine configured voice', () => {
+    const promptWithMasculineVoice = buildReceptionistPrompt({
+      ...demoBusiness,
+      aiVoice: 'Puck',
+      supportedLanguages: ['English', 'Urdu'],
+    });
+
+    expect(promptWithMasculineVoice).toContain('Self: masculine Urdu');
+  });
+
+  it.each(['Spanish', 'French'])(
+    'supports configured %s conversations and keeps tool arguments in English/ASCII',
+    (language) => {
+      const localizedPrompt = buildReceptionistPrompt({
+        ...demoBusiness,
+        supportedLanguages: [language],
+      });
+
+      expect(localizedPrompt).toContain(
+        `2. CONFIGURED LANGUAGE POLICY (${language.toUpperCase()})`,
+      );
+      expect(localizedPrompt).toContain(`configured language(s): ${language}`);
+      expect(localizedPrompt).toContain(`offer to continue in ${language}`);
+      expect(localizedPrompt).toContain('in English/ASCII even when speaking another language.');
+      expect(localizedPrompt).not.toContain('Conduct all conversations in English only.');
+    },
+  );
+
+  it.each(['Multilingual', 'All languages'])(
+    'matches the caller language for the %s preset',
+    (language) => {
+      const multilingualPrompt = buildReceptionistPrompt({
+        ...demoBusiness,
+        supportedLanguages: [language],
+      });
+
+      expect(multilingualPrompt).toContain('2. MULTILINGUAL LANGUAGE POLICY');
+      expect(multilingualPrompt).toContain("Detect the caller's language");
+      expect(multilingualPrompt).toContain('whenever it is supported');
+      expect(multilingualPrompt).toContain('in English/ASCII even when speaking another language.');
+    },
+  );
 });

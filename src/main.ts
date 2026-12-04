@@ -180,7 +180,7 @@ export default defineAgent({
         try {
           session.generateReply({
             instructions:
-              'The tool just returned its result. Immediately speak the full answer, readback, or confirmation in the caller\'s language (English or Urdu) in 1-2 short sentences AND end with a clear follow-up question (such as "Does everything sound right?" or "Is there anything else I can help you with?").',
+              'The tool just returned its result. Immediately speak the full answer, readback, or confirmation in the caller\'s language in 1-2 short sentences AND end with a clear follow-up question (such as "Does everything sound right?" or "Is there anything else I can help you with?").',
           });
         } catch {
           // Ignore if session already started speaking

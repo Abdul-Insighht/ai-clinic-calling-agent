@@ -133,7 +133,7 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
       let finalVerified: VerifiedCallerDetails = gateway.verified;
       const isLiveVoiceSession = typeof context.userTurnCount === 'number';
 
-      // Code-level Email Guard in live voice calls: never skip asking for email in English or Urdu!
+      // Code-level Email Guard in live voice calls: never skip asking for email!
       if (isLiveVoiceSession && !finalVerified.customerEmail && !callerDeclinedEmail) {
         logger.warn('appointment.booking.email_required', {
           businessId: context.businessId,
@@ -144,7 +144,7 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
           success: false,
           error: 'EMAIL_REQUIRED',
           message:
-            'NOT BOOKED YET. In the caller\'s language (English or Urdu), ask ONLY for their email address for booking confirmation first. Only if they explicitly say they do not have an email or decline, call bookAppointment again with callerDeclinedEmail: true.',
+            'NOT BOOKED YET. In the caller\'s language, ask ONLY for their email address for booking confirmation first. Only if they explicitly say they do not have an email or decline, call bookAppointment again with callerDeclinedEmail: true.',
         };
       }
 
@@ -160,7 +160,7 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
         return {
           success: false,
           error: 'ADDRESS_REQUIRED',
-          message: `NOT BOOKED YET. This is an on-site service. In the caller's language (English or Urdu), ask ONLY for their full service/home address (street address and city) where the technician should visit.${allowAnyAddress ? ' Accept ANY address, city, or country the caller provides (do not refuse out-of-area addresses).' : ''} Wait for their reply before calling bookAppointment again with address.`,
+          message: `NOT BOOKED YET. This is an on-site service. In the caller's language, ask ONLY for their full service/home address (street address and city) where the technician should visit.${allowAnyAddress ? ' Accept ANY address, city, or country the caller provides (do not refuse out-of-area addresses).' : ''} Wait for their reply before calling bookAppointment again with address.`,
         };
       }
 
@@ -242,8 +242,8 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
           spelledPhoneForReadback: gateway.readback.spelledPhoneForReadback,
           spelledEmailForReadback,
           message: emailDisplay
-            ? `NOT BOOKED YET. Respond in the caller's language (English or Urdu). Read back these exact verified details ONCE — for Name and Email say the complete value first then spell it; for Phone pronounce the digits ONCE ONLY (never repeat the phone number twice): Customer: ${nameDisplay}; Phone: ${phoneDisplay}; Email: ${emailDisplay}${addressSegment}; Service: ${reason} — then ask if everything sounds right. STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`
-            : `NOT BOOKED YET. Respond in the caller's language (English or Urdu). Read back these exact verified details ONCE — for Name say the complete value first then spell it; for Phone pronounce the digits ONCE ONLY (never repeat the phone number twice): Customer: ${nameDisplay}; Phone: ${phoneDisplay}${addressSegment}; Service: ${reason} — then ask if everything sounds right. STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`,
+            ? `NOT BOOKED YET. Respond in the caller's language. Read back these exact verified details ONCE — for Name and Email say the complete value first then spell it; for Phone pronounce the digits ONCE ONLY (never repeat the phone number twice): Customer: ${nameDisplay}; Phone: ${phoneDisplay}; Email: ${emailDisplay}${addressSegment}; Service: ${reason} — then ask if everything sounds right. STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`
+            : `NOT BOOKED YET. Respond in the caller's language. Read back these exact verified details ONCE — for Name say the complete value first then spell it; for Phone pronounce the digits ONCE ONLY (never repeat the phone number twice): Customer: ${nameDisplay}; Phone: ${phoneDisplay}${addressSegment}; Service: ${reason} — then ask if everything sounds right. STOP and wait for explicit caller confirmation before calling bookAppointment with callerConfirmedDetails: true.`,
         };
       }
 

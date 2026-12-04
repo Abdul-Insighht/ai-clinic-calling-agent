@@ -222,7 +222,7 @@ export function createUpdateAppointmentTool(
           spelledNameForReadback: gateway.readback.spelledNameForReadback,
           spelledPhoneForReadback: gateway.readback.spelledPhoneForReadback,
           spelledEmailForReadback: gateway.readback.spelledEmailForReadback,
-          message: `NOT UPDATED YET. Respond in the caller's language (English or Urdu). Read back these exact verified details ONCE — for Name and Email say the complete value first then spell it; for Phone pronounce the digits ONCE ONLY (never repeat the phone number twice) — ${summaryText} — and ask if they want to change anything else or confirm to save and send the updated confirmation. STOP and wait for explicit caller confirmation before calling updateAppointment with callerConfirmedDetails: true.`,
+          message: `NOT UPDATED YET. Respond in the caller's language. Read back these exact verified details ONCE — for Name and Email say the complete value first then spell it; for Phone pronounce the digits ONCE ONLY (never repeat the phone number twice) — ${summaryText} — and ask if they want to change anything else or confirm to save and send the updated confirmation. STOP and wait for explicit caller confirmation before calling updateAppointment with callerConfirmedDetails: true.`,
         };
       }
 
