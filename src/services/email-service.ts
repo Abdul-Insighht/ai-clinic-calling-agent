@@ -180,20 +180,17 @@ function buildConfirmationEmail(payload: BookingEmailPayload): {
   return { subject, text, html };
 }
 
-export async function sendAppointmentConfirmationEmail(
-  payload: BookingEmailPayload,
-): Promise<{ sent: boolean; provider: 'resend' | 'smtp' | 'none' }> {
-  const toEmail = payload.toEmail.trim();
-  if (!toEmail || !toEmail.includes('@')) {
-    return { sent: false, provider: 'none' };
-  }
-
-  const { subject, text, html } = buildConfirmationEmail(payload);
+async function deliverEmail(params: {
+  toEmail: string;
+  fromAddress: string;
+  subject: string;
+  text: string;
+  html: string;
+  eventPrefix: 'email.confirmation' | 'email.password_reset';
+  logMeta: Record<string, unknown>;
+}): Promise<{ sent: boolean; provider: 'resend' | 'smtp' | 'none' }> {
+  const { toEmail, fromAddress, subject, text, html, eventPrefix, logMeta } = params;
   const resendApiKey = process.env.RESEND_API_KEY?.trim();
-  const rawFrom = process.env.EMAIL_FROM?.trim().replace(/^["']|["']$/g, '');
-  const fromAddress =
-    rawFrom ||
-    (process.env.SMTP_USER ? `${payload.businessName} <${process.env.SMTP_USER.trim()}>` : 'VoxDesk AI <onboarding@resend.dev>');
 
   // 1. Prefer Resend if configured (production SaaS)
   if (resendApiKey) {
@@ -216,28 +213,25 @@ export async function sendAppointmentConfirmationEmail(
         const body = await response.text();
         throw new Error(`Resend HTTP ${response.status}: ${body}`);
       }
-      logger.info('email.confirmation.sent', {
-        provider: 'resend',
-        bookingId: payload.booking.id,
-        isUpdate: Boolean(payload.isUpdate),
-      });
+      logger.info(`${eventPrefix}.sent`, { provider: 'resend', ...logMeta });
       return { sent: true, provider: 'resend' };
     } catch (error) {
-      logger.error('email.confirmation.failed', {
+      logger.error(`${eventPrefix}.failed`, {
         provider: 'resend',
-        bookingId: payload.booking.id,
+        ...logMeta,
         error,
       });
-      return { sent: false, provider: 'resend' };
+      // Fall through to SMTP if configured
     }
   }
 
   // 2. Fallback to Gmail / Custom SMTP (nodemailer)
   const transporter = await getSmtpTransporter();
   if (!transporter) {
-    logger.info('email.confirmation.skipped_not_configured', {
-      bookingId: payload.booking.id,
-    });
+    if (resendApiKey) {
+      return { sent: false, provider: 'resend' };
+    }
+    logger.info(`${eventPrefix}.skipped_not_configured`, logMeta);
     return { sent: false, provider: 'none' };
   }
 
@@ -249,11 +243,7 @@ export async function sendAppointmentConfirmationEmail(
       text,
       html,
     });
-    logger.info('email.confirmation.sent', {
-      provider: 'smtp',
-      bookingId: payload.booking.id,
-      isUpdate: Boolean(payload.isUpdate),
-    });
+    logger.info(`${eventPrefix}.sent`, { provider: 'smtp', ...logMeta });
     return { sent: true, provider: 'smtp' };
   } catch (primaryError) {
     // Cloud containers sometimes block port 465; automatically retry via port 587 STARTTLS
@@ -280,30 +270,57 @@ export async function sendAppointmentConfirmationEmail(
           text,
           html,
         });
-        logger.info('email.confirmation.sent', {
+        logger.info(`${eventPrefix}.sent`, {
           provider: 'smtp',
           port: 587,
-          bookingId: payload.booking.id,
-          isUpdate: Boolean(payload.isUpdate),
+          ...logMeta,
         });
         return { sent: true, provider: 'smtp' };
       } catch (fallbackError) {
-        logger.error('email.confirmation.failed', {
+        logger.error(`${eventPrefix}.failed`, {
           provider: 'smtp',
-          bookingId: payload.booking.id,
+          ...logMeta,
           primaryError,
           fallbackError,
         });
         return { sent: false, provider: 'smtp' };
       }
     }
-    logger.error('email.confirmation.failed', {
+    logger.error(`${eventPrefix}.failed`, {
       provider: 'smtp',
-      bookingId: payload.booking.id,
+      ...logMeta,
       error: primaryError,
     });
     return { sent: false, provider: 'smtp' };
   }
+}
+
+export async function sendAppointmentConfirmationEmail(
+  payload: BookingEmailPayload,
+): Promise<{ sent: boolean; provider: 'resend' | 'smtp' | 'none' }> {
+  const toEmail = payload.toEmail.trim();
+  if (!toEmail || !toEmail.includes('@')) {
+    return { sent: false, provider: 'none' };
+  }
+
+  const { subject, text, html } = buildConfirmationEmail(payload);
+  const rawFrom = process.env.EMAIL_FROM?.trim().replace(/^["']|["']$/g, '');
+  const fromAddress =
+    rawFrom ||
+    (process.env.SMTP_USER ? `${payload.businessName} <${process.env.SMTP_USER.trim()}>` : 'VoxDesk AI <onboarding@resend.dev>');
+
+  return deliverEmail({
+    toEmail,
+    fromAddress,
+    subject,
+    text,
+    html,
+    eventPrefix: 'email.confirmation',
+    logMeta: {
+      bookingId: payload.booking.id,
+      isUpdate: Boolean(payload.isUpdate),
+    },
+  });
 }
 
 function escapeHtmlBasic(value: string): string {
@@ -319,9 +336,9 @@ export async function sendPasswordResetEmail(payload: {
   toEmail: string;
   resetUrl: string;
   fullName?: string;
-}): Promise<{ sent: boolean; provider: string }> {
+}): Promise<{ sent: boolean; provider: 'resend' | 'smtp' | 'none' }> {
   const recipient = payload.toEmail.trim();
-  if (!recipient) {
+  if (!recipient || !recipient.includes('@')) {
     return { sent: false, provider: 'none' };
   }
 
@@ -331,7 +348,7 @@ export async function sendPasswordResetEmail(payload: {
     `Hi ${greetingName},`,
     '',
     'We received a request to reset your VoxDesk AI password.',
-    `Open this link to set a new password (valid for 1 hour): ${payload.resetUrl}`,
+    `Open this link to set a new password (valid for 15 minutes): ${payload.resetUrl}`,
     '',
     'If you did not request this, you can safely ignore this email.',
   ].join('\n');
@@ -342,7 +359,7 @@ export async function sendPasswordResetEmail(payload: {
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #0f172a;">
       <h2 style="margin: 0 0 12px; font-size: 20px;">Reset your VoxDesk AI password</h2>
       <p style="margin: 0 0 16px; line-height: 1.5;">Hi ${safeName},</p>
-      <p style="margin: 0 0 20px; line-height: 1.5;">We received a request to reset your password. Click the button below to choose a new password. This link expires in 1 hour.</p>
+      <p style="margin: 0 0 20px; line-height: 1.5;">We received a request to reset your password. Click the button below to choose a new password. This link expires in 15 minutes.</p>
       <p style="margin: 0 0 24px;">
         <a href="${safeUrl}" style="display: inline-block; background: #0284c7; color: #ffffff; text-decoration: none; font-weight: 600; padding: 12px 20px; border-radius: 8px;">Set New Password</a>
       </p>
@@ -352,65 +369,20 @@ export async function sendPasswordResetEmail(payload: {
     </div>
   `.trim();
 
-  const fromEmail = process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@voxdesk.ai';
+  const rawFrom = process.env.EMAIL_FROM?.trim().replace(/^["']|["']$/g, '');
+  const fromAddress =
+    rawFrom ||
+    (process.env.SMTP_USER
+      ? `VoxDesk AI <${process.env.SMTP_USER.trim()}>`
+      : 'VoxDesk AI <onboarding@resend.dev>');
 
-  const transporter = await getSmtpTransporter();
-  if (transporter) {
-    try {
-      await transporter.sendMail({
-        from: fromEmail,
-        to: recipient,
-        subject,
-        text,
-        html,
-      });
-      logger.info('email.password_reset.sent', { provider: 'smtp', toEmail: recipient });
-      return { sent: true, provider: 'smtp' };
-    } catch (error) {
-      logger.error('email.password_reset.failed', {
-        provider: 'smtp',
-        toEmail: recipient,
-        error,
-      });
-    }
-  }
-
-  const resendApiKey = process.env.RESEND_API_KEY?.trim();
-  if (resendApiKey) {
-    try {
-      const response = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendApiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: process.env.RESEND_FROM || fromEmail,
-          to: [recipient],
-          subject,
-          text,
-          html,
-        }),
-      });
-      if (response.ok) {
-        logger.info('email.password_reset.sent', { provider: 'resend', toEmail: recipient });
-        return { sent: true, provider: 'resend' };
-      }
-      logger.error('email.password_reset.failed', {
-        provider: 'resend',
-        toEmail: recipient,
-        status: response.status,
-      });
-      return { sent: false, provider: 'resend' };
-    } catch (error) {
-      logger.error('email.password_reset.failed', {
-        provider: 'resend',
-        toEmail: recipient,
-        error,
-      });
-      return { sent: false, provider: 'resend' };
-    }
-  }
-
-  return { sent: false, provider: 'none' };
+  return deliverEmail({
+    toEmail: recipient,
+    fromAddress,
+    subject,
+    text,
+    html,
+    eventPrefix: 'email.password_reset',
+    logMeta: { toEmail: recipient },
+  });
 }
