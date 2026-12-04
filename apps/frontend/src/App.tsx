@@ -135,54 +135,17 @@ function languagePolicySummary(languages: string[] | undefined): string {
 }
 
 const DEFAULT_CHANNEL_SETTINGS: ChannelSettings = {
-  inboundPhone: '+1 (240) 212-4068',
-  outboundCallerId: '+1 (240) 212-4068',
-  transferPhone: '+1 (240) 212-4068',
-  whatsappNumber: '+1 (555) 137-4693',
-  autoWhatsappConfirm: true,
-  autoWhatsappReminder: true,
+  inboundPhone: '',
+  outboundCallerId: '',
+  transferPhone: '',
+  whatsappNumber: '',
+  autoWhatsappConfirm: false,
+  autoWhatsappReminder: false,
   whatsappTemplate:
     'Hi {{customer_name}}, your appointment ({{booking_code}}) with {{business_name}} at {{location}} is confirmed for {{date}} at {{time}}. Call anytime with {{booking_code}} to check, update, reschedule, or cancel.',
 };
 
-const DEFAULT_CAMPAIGNS: OutboundCampaign[] = [
-  {
-    id: 'cmp-reminders',
-    name: '24-Hour Appointment Reminders',
-    type: 'Appointment Reminder',
-    status: 'active',
-    totalTargets: 28,
-    completedCalls: 21,
-    connectedRate: 86,
-    scheduleWindow: 'Daily · 09:00 AM – 06:00 PM',
-    scriptPreview:
-      'Hi, this is Sarah calling to confirm your upcoming appointment tomorrow. Does that time still work for you?',
-  },
-  {
-    id: 'cmp-leads',
-    name: 'New Customer Inquiry Follow-Up',
-    type: 'Lead Follow-up',
-    status: 'active',
-    totalTargets: 15,
-    completedCalls: 9,
-    connectedRate: 74,
-    scheduleWindow: 'Instant · Within 2 mins of inquiry',
-    scriptPreview:
-      'Hi, thanks for reaching out to our team! I am calling to answer your questions and find a convenient appointment slot.',
-  },
-  {
-    id: 'cmp-missed',
-    name: 'After-Hours Missed Call Recovery',
-    type: 'Missed Call Callback',
-    status: 'paused',
-    totalTargets: 12,
-    completedCalls: 12,
-    connectedRate: 92,
-    scheduleWindow: 'Next Business Day · 09:00 AM',
-    scriptPreview:
-      'Hello! We saw we missed your call earlier and wanted to follow up right away to help you schedule.',
-  },
-];
+const DEFAULT_CAMPAIGNS: OutboundCampaign[] = [];
 
 function formatDateTime(iso: string, timeZone?: string): string {
   try {
@@ -1424,6 +1387,51 @@ export function App() {
            ======================================================= */}
         {section === 'overview' && (
           <>
+            {business &&
+              business.services.length <= 1 &&
+              (business.faqs?.length ?? 0) === 0 &&
+              business.serviceAreas.length === 0 && (
+                <div
+                  className="card"
+                  style={{
+                    marginBottom: 16,
+                    border: '1px solid rgba(56, 189, 248, 0.35)',
+                    background: 'rgba(14, 165, 233, 0.08)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 14 }}>
+                      Complete Your AI Receptionist Setup
+                    </div>
+                    <div className="muted" style={{ fontSize: 12.5 }}>
+                      Add your real services, service areas, and FAQs in Knowledge Base so your AI
+                      agent stops giving generic answers.
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      className="btn btn-sm"
+                      type="button"
+                      onClick={() => setSection('knowledge')}
+                    >
+                      Setup Knowledge Base
+                    </button>
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      type="button"
+                      onClick={() => setSection('playground')}
+                    >
+                      Test Voice Agent
+                    </button>
+                  </div>
+                </div>
+              )}
+
             <div className="kpi-grid">
               <div className="card card-hover">
                 <div className="kpi-top">
@@ -1554,7 +1562,9 @@ export function App() {
                     <h3>AI Line & Pipeline Status</h3>
                     <div className="muted">Inbound reception & outbound automation</div>
                   </div>
-                  <span className="badge badge-ok">Operational</span>
+                  <span className="badge badge-ok">
+                    {channelSettings.inboundPhone ? 'Operational' : 'Web Voice Ready'}
+                  </span>
                 </div>
 
                 <div className="status-lines">
@@ -1563,14 +1573,20 @@ export function App() {
                       <span className="status-dot" />
                       <span>Inbound Receptionist Line</span>
                     </div>
-                    <span className="muted">{channelSettings.inboundPhone}</span>
+                    <span className="muted">
+                      {channelSettings.inboundPhone || 'Not configured'}
+                    </span>
                   </div>
                   <div className="status-line-row">
                     <div className="status-line-left">
                       <span className="status-dot" />
                       <span>Outbound Follow-up Dialer</span>
                     </div>
-                    <span className="muted">{activeCampaignsCount} active campaigns</span>
+                    <span className="muted">
+                      {activeCampaignsCount > 0
+                        ? `${activeCampaignsCount} active campaigns`
+                        : 'No active campaigns'}
+                    </span>
                   </div>
                   <div className="status-line-row">
                     <div className="status-line-left">
@@ -1585,7 +1601,11 @@ export function App() {
                       <span>WhatsApp Confirmations</span>
                     </div>
                     <span className="muted">
-                      {channelSettings.autoWhatsappConfirm ? 'Enabled' : 'Paused'}
+                      {channelSettings.whatsappNumber
+                        ? channelSettings.autoWhatsappConfirm
+                          ? 'Enabled'
+                          : 'Paused'
+                        : 'Not configured'}
                     </span>
                   </div>
                 </div>
@@ -1715,7 +1735,9 @@ export function App() {
                 </div>
                 <div className="pill-list" style={{ marginBottom: 14 }}>
                   <span className="badge">Voice: {business?.aiVoice ?? 'Puck'}</span>
-                  <span className="badge">SIP Outbound Ready</span>
+                  <span className="badge">
+                    {channelSettings.outboundCallerId ? 'SIP Outbound Ready' : 'SIP Not Configured'}
+                  </span>
                   <span className="badge">Auto-Retry</span>
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
@@ -2166,8 +2188,9 @@ export function App() {
                         type="text"
                         value={apptSearch}
                         onChange={(e) => setApptSearch(e.target.value)}
-                        placeholder="Search BK001, customer, or phone..."
-                        style={{ maxWidth: 220 }}
+                        className="input"
+                        placeholder="Search by booking ref, name, or phone..."
+                        style={{ maxWidth: 240 }}
                       />
                       <select
                         className="select"
@@ -2183,13 +2206,14 @@ export function App() {
                         <option value="confirmed">Confirmed</option>
                         <option value="cancelled">Cancelled</option>
                       </select>
-                      <button
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => handleExportAppointmentsCsv(filteredAppointments)}
-                        disabled={filteredAppointments.length === 0}
-                      >
-                        <Download size={14} /> Export CSV
-                      </button>
+                      {filteredAppointments.length > 0 && (
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleExportAppointmentsCsv(filteredAppointments)}
+                        >
+                          <Download size={14} /> Export CSV
+                        </button>
+                      )}
                       <button
                         className="btn btn-secondary btn-sm"
                         onClick={() => void loadDashboard()}
@@ -2934,6 +2958,7 @@ export function App() {
 
                 <form
                   onSubmit={handleInviteMember}
+                  autoComplete="off"
                   style={{
                     display: 'grid',
                     gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
@@ -2947,6 +2972,8 @@ export function App() {
                   <input
                     className="input"
                     style={{ margin: 0 }}
+                    name="invite_full_name"
+                    autoComplete="off"
                     placeholder="Full Name"
                     value={inviteForm.fullName}
                     onChange={(e) => setInviteForm({ ...inviteForm, fullName: e.target.value })}
@@ -2955,7 +2982,9 @@ export function App() {
                   <input
                     className="input"
                     style={{ margin: 0 }}
+                    name="invite_member_email"
                     type="email"
+                    autoComplete="off"
                     placeholder="staff@yourbusiness.com"
                     value={inviteForm.email}
                     onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })}
@@ -2975,7 +3004,9 @@ export function App() {
                   <input
                     className="input"
                     style={{ margin: 0 }}
+                    name="invite_temp_password"
                     type="password"
+                    autoComplete="new-password"
                     placeholder="Temp Password (10+ chars)"
                     value={inviteForm.password}
                     onChange={(e) => setInviteForm({ ...inviteForm, password: e.target.value })}

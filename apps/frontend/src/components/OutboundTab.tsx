@@ -52,9 +52,11 @@ export function OutboundTab({
         <div className="card">
           <div className="kpi-label">OUTBOUND CALLER ID</div>
           <div className="kpi-value" style={{ fontSize: 20 }}>
-            {outboundCallerId}
+            {outboundCallerId || 'Not configured'}
           </div>
-          <div className="muted">LiveKit SIP Trunk Ready</div>
+          <div className="muted">
+            {outboundCallerId ? 'LiveKit SIP Trunk Ready' : 'Configure in Channel Activation'}
+          </div>
         </div>
       </div>
 
@@ -102,8 +104,16 @@ export function OutboundTab({
         </div>
       </form>
 
-      <div className="agent-cards-grid">
-        {campaigns.map((cmp) => {
+      {campaigns.length === 0 ? (
+        <div className="card">
+          <p className="muted" style={{ margin: 0 }}>
+            No outbound campaigns yet. Create your first reminder, follow-up, or missed-call
+            recovery campaign above.
+          </p>
+        </div>
+      ) : (
+        <div className="agent-cards-grid">
+          {campaigns.map((cmp) => {
           const pct =
             cmp.totalTargets > 0 ? Math.round((cmp.completedCalls / cmp.totalTargets) * 100) : 0;
           return (
@@ -174,7 +184,8 @@ export function OutboundTab({
             </div>
           );
         })}
-      </div>
+        </div>
+      )}
     </>
   );
 }

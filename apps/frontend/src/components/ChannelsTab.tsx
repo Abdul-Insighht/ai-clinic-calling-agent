@@ -26,7 +26,9 @@ export function ChannelsTab({
         <div className="card">
           <div className="card-header">
             <h3>Phone & SIP Trunking</h3>
-            <span className="badge badge-accent">LiveKit SIP Ready</span>
+            <span className={`badge ${channelSettings.inboundPhone ? 'badge-accent' : ''}`}>
+              {channelSettings.inboundPhone ? 'LiveKit SIP Ready' : 'Not Configured'}
+            </span>
           </div>
           <p className="muted" style={{ marginTop: 0, marginBottom: 16 }}>
             Configure inbound reception numbers, outbound caller ID, and human transfer lines via
@@ -35,18 +37,21 @@ export function ChannelsTab({
           <label className="field-label">Inbound Business Number (E.164)</label>
           <input
             className="input"
+            placeholder="e.g. +1 (555) 234-5678"
             value={channelSettings.inboundPhone}
             onChange={(e) => onChange({ ...channelSettings, inboundPhone: e.target.value })}
           />
           <label className="field-label">Outbound Campaign Caller ID</label>
           <input
             className="input"
+            placeholder="e.g. +1 (555) 234-5678"
             value={channelSettings.outboundCallerId}
             onChange={(e) => onChange({ ...channelSettings, outboundCallerId: e.target.value })}
           />
           <label className="field-label">Human Escalation / Transfer Number</label>
           <input
             className="input"
+            placeholder="e.g. +1 (555) 987-6543"
             value={channelSettings.transferPhone}
             onChange={(e) => onChange({ ...channelSettings, transferPhone: e.target.value })}
           />
@@ -55,7 +60,9 @@ export function ChannelsTab({
         <div className="card">
           <div className="card-header">
             <h3>WhatsApp Automation</h3>
-            <span className="badge badge-ok">Meta Cloud API Ready</span>
+            <span className={`badge ${channelSettings.whatsappNumber ? 'badge-ok' : ''}`}>
+              {channelSettings.whatsappNumber ? 'Meta Cloud API Ready' : 'Not Configured'}
+            </span>
           </div>
           <p className="muted" style={{ marginTop: 0, marginBottom: 16 }}>
             Automatically send instant WhatsApp confirmations and reminders right after an AI call
@@ -64,6 +71,7 @@ export function ChannelsTab({
           <label className="field-label">WhatsApp Business Number</label>
           <input
             className="input"
+            placeholder="e.g. +1 (555) 234-5678"
             value={channelSettings.whatsappNumber}
             onChange={(e) => onChange({ ...channelSettings, whatsappNumber: e.target.value })}
           />

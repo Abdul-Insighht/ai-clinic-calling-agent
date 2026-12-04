@@ -251,7 +251,8 @@ export class PostgresUserRepository implements UserRepository {
     const cleanEmail = input.email.trim().toLowerCase();
     const cleanBizName = input.businessName.trim();
     const timezone = input.timezone?.trim() || 'America/Chicago';
-    const location = input.location?.trim() || 'United States';
+    const inferredCity = timezone.split('/').pop()?.replace(/_/g, ' ').trim();
+    const location = input.location?.trim() || inferredCity || 'Global';
     const description =
       input.description?.trim() ||
       `${cleanBizName} — AI-powered customer reception and appointment scheduling.`;
