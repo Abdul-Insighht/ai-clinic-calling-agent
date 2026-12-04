@@ -19,11 +19,31 @@ const sharedCallRepository = config.database.isPostgresConfigured
   ? new PostgresCallRepository()
   : new InMemoryCallRepository();
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function resolveBusinessIdFromContext(ctx: {
+  job: { metadata?: string | undefined };
+  room: { metadata?: string | undefined };
+}): string {
+  for (const raw of [ctx.job.metadata, ctx.room.metadata]) {
+    if (!raw || !raw.trim()) continue;
+    try {
+      const parsed = JSON.parse(raw) as { businessId?: unknown };
+      if (typeof parsed.businessId === 'string' && UUID_RE.test(parsed.businessId.trim())) {
+        return parsed.businessId.trim();
+      }
+    } catch {
+      // Ignore malformed metadata and fall back to default businessId
+    }
+  }
+  return process.env.ACTIVE_BUSINESS_ID?.trim() || NORTHSTAR_BUSINESS_ID;
+}
+
 export default defineAgent({
   entry: async (ctx) => {
     const runtimeConfig = getAppConfig();
     const baseContext: BusinessContext = {
-      businessId: process.env.ACTIVE_BUSINESS_ID?.trim() || NORTHSTAR_BUSINESS_ID,
+      businessId: resolveBusinessIdFromContext(ctx),
     };
 
     const businessService = sharedBusinessService;
