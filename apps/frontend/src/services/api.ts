@@ -348,7 +348,13 @@ export const api = {
       token,
     ),
 
-  getHealth: () => request<{ status: string }>('/health/ready'),
+  getHealth: () =>
+    request<{
+      status: string;
+      postgresConfigured?: boolean;
+      redisConfigured?: boolean;
+      calendarConfigured?: boolean;
+    }>('/health/ready'),
 
   getBusiness: (token: string) =>
     request<{ business: BusinessProfile; subscription?: BusinessSubscription }>(

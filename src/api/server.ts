@@ -242,6 +242,7 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
     status: 'ok',
     postgresConfigured: config.database.isPostgresConfigured,
     redisConfigured: config.database.isRedisConfigured,
+    calendarConfigured: calendarAdapter.isConfigured(),
   }));
 
   // Authentication endpoint

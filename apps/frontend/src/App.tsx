@@ -234,6 +234,7 @@ export function App() {
   const [leads, setLeads] = useState<LeadItem[]>([]);
   const [team, setTeam] = useState<AuthUser[]>([]);
   const [healthStatus, setHealthStatus] = useState<string>('checking');
+  const [calendarConfigured, setCalendarConfigured] = useState<boolean>(false);
   const [perfMetrics, setPerfMetrics] = useState<PerformanceMetrics | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [apptSearch, setApptSearch] = useState('');
@@ -442,6 +443,7 @@ export function App() {
       }
       if (healthRes.status === 'fulfilled') {
         setHealthStatus(healthRes.value.status ?? 'ok');
+        setCalendarConfigured(Boolean(healthRes.value.calendarConfigured));
       } else if (bizRes.status === 'fulfilled' && apptsRes.status === 'fulfilled') {
         setHealthStatus('ok');
       } else {
@@ -1623,7 +1625,9 @@ export function App() {
                       <span className="status-dot accent" />
                       <span>Google Calendar Outbox</span>
                     </div>
-                    <span className="muted">15s background sync</span>
+                    <span className="muted">
+                      {calendarConfigured ? '15s background sync' : 'Local DB only'}
+                    </span>
                   </div>
                   <div className="status-line-row">
                     <div className="status-line-left">
