@@ -2,6 +2,7 @@ import {
   Activity,
   Building2,
   Eye,
+  EyeOff,
   KeyRound,
   LogOut,
   Pencil,
@@ -49,6 +50,8 @@ export function SuperAdminPanel({
   const [auditLogs, setAuditLogs] = useState<SuperAdminAuditLogItem[]>([]);
   const [resetTarget, setResetTarget] = useState<SuperAdminBusinessSummary | null>(null);
   const [resetPasswordValue, setResetPasswordValue] = useState('');
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [resetModalError, setResetModalError] = useState<string | null>(null);
   const [resettingPassword, setResettingPassword] = useState(false);
   const [editTarget, setEditTarget] = useState<SuperAdminBusinessSummary | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
@@ -207,6 +210,13 @@ export function SuperAdminPanel({
   async function handleResetOwnerPassword(e: FormEvent) {
     e.preventDefault();
     if (!resetTarget) return;
+    setResetModalError(null);
+    if (resetPasswordValue.length < 10) {
+      setResetModalError(
+        'Password must be at least 10 characters and include uppercase, lowercase, and a number.',
+      );
+      return;
+    }
     setResettingPassword(true);
     setError(null);
     setNotice(null);
@@ -215,9 +225,10 @@ export function SuperAdminPanel({
       setNotice(`Owner password reset for "${resetTarget.name}".`);
       setResetTarget(null);
       setResetPasswordValue('');
+      setShowResetPassword(false);
       void loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not reset owner password');
+      setResetModalError(err instanceof Error ? err.message : 'Could not reset owner password');
     } finally {
       setResettingPassword(false);
     }
@@ -658,6 +669,8 @@ export function SuperAdminPanel({
                           onClick={() => {
                             setResetTarget(biz);
                             setResetPasswordValue('');
+                            setShowResetPassword(false);
+                            setResetModalError(null);
                           }}
                           title="Reset owner password"
                         >
@@ -1088,20 +1101,48 @@ export function SuperAdminPanel({
               Set a new temporary password for <strong>{resetTarget.name}</strong> (
               {resetTarget.ownerEmail ?? 'owner'}).
             </p>
+            {resetModalError && <div className="error-box">{resetModalError}</div>}
             <label className="field-label">New Password (10+ chars, upper, lower, number)</label>
-            <input
-              className="input"
-              type="password"
-              autoComplete="new-password"
-              value={resetPasswordValue}
-              onChange={(e) => setResetPasswordValue(e.target.value)}
-              required
-            />
+            <div style={{ position: 'relative' }}>
+              <input
+                className="input"
+                type={showResetPassword ? 'text' : 'password'}
+                style={{ paddingRight: 40 }}
+                autoComplete="new-password"
+                value={resetPasswordValue}
+                onChange={(e) => setResetPasswordValue(e.target.value)}
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowResetPassword((v) => !v)}
+                aria-label={showResetPassword ? 'Hide password' : 'Show password'}
+                style={{
+                  position: 'absolute',
+                  right: 10,
+                  top: '50%',
+                  transform: 'translateY(-65%)',
+                  background: 'none',
+                  border: 'none',
+                  color: 'var(--muted)',
+                  cursor: 'pointer',
+                  padding: 4,
+                  display: 'flex',
+                  alignItems: 'center',
+                }}
+              >
+                {showResetPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 10 }}>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => setResetTarget(null)}
+                onClick={() => {
+                  setResetTarget(null);
+                  setResetModalError(null);
+                  setShowResetPassword(false);
+                }}
               >
                 Cancel
               </button>

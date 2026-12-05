@@ -10,6 +10,8 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  Eye,
+  EyeOff,
   History,
   LayoutDashboard,
   LogOut,
@@ -211,6 +213,7 @@ export function App() {
   });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showAuthPassword, setShowAuthPassword] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [authSubmitting, setAuthSubmitting] = useState(false);
@@ -949,19 +952,42 @@ export function App() {
               <label className="field-label">
                 {authMode === 'reset' ? 'New Password' : 'Password'}
               </label>
-              <input
-                className="input"
-                type="password"
-                autoComplete={authMode === 'reset' ? 'new-password' : 'current-password'}
-                placeholder={
-                  authMode === 'reset'
-                    ? 'Min 10 chars (upper, lower & number)'
-                    : 'Enter your password'
-                }
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
+              <div style={{ position: 'relative' }}>
+                <input
+                  className="input"
+                  type={showAuthPassword ? 'text' : 'password'}
+                  style={{ paddingRight: 40 }}
+                  autoComplete={authMode === 'reset' ? 'new-password' : 'current-password'}
+                  placeholder={
+                    authMode === 'reset'
+                      ? 'Min 10 chars (upper, lower & number)'
+                      : 'Enter your password'
+                  }
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowAuthPassword((v) => !v)}
+                  aria-label={showAuthPassword ? 'Hide password' : 'Show password'}
+                  style={{
+                    position: 'absolute',
+                    right: 10,
+                    top: '50%',
+                    transform: 'translateY(-65%)',
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--muted)',
+                    cursor: 'pointer',
+                    padding: 4,
+                    display: 'flex',
+                    alignItems: 'center',
+                  }}
+                >
+                  {showAuthPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
             </>
           )}
 

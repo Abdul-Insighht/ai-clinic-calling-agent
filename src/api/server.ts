@@ -1442,7 +1442,11 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
         const { id } = req.params as { id: string };
         const parsed = z.object({ newPassword: z.string().min(10).max(128) }).safeParse(req.body);
         if (!parsed.success) {
-          return reply.code(400).send({ error: 'INVALID_PASSWORD_RESET_REQUEST' });
+          return reply.code(400).send({
+            error: 'INVALID_PASSWORD_RESET_REQUEST',
+            message:
+              'Password must be at least 10 characters and include uppercase, lowercase, and a number.',
+          });
         }
         const strengthErr = validatePasswordStrength(parsed.data.newPassword);
         if (strengthErr) {
