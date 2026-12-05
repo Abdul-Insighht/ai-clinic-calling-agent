@@ -29,7 +29,10 @@ import {
 import { type CalendarAdapter, GoogleCalendarAdapter } from '../services/google-calendar-adapter.ts';
 import { LeadService } from '../services/lead-service.ts';
 import { getPerformanceMetrics, recordToolMetric } from '../services/metrics-service.ts';
-import { sendPasswordResetEmail } from '../services/email-service.ts';
+import {
+  sendPasswordChangedNotificationEmail,
+  sendPasswordResetEmail,
+} from '../services/email-service.ts';
 import { listGemini4Voices } from '../services/voice-catalog.ts';
 import {
   InMemorySuperAdminService,
@@ -1461,7 +1464,32 @@ export async function buildApiServer(deps: ApiServerDeps = {}): Promise<FastifyI
         if (!ok) {
           return reply.code(404).send({ error: 'BUSINESS_OR_OWNER_NOT_FOUND' });
         }
-        return { ok: true };
+
+        let emailSent = false;
+        const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
+        if (!isTestEnv) {
+          try {
+            const all = await superAdminService.listBusinesses();
+            const targetBiz = all.find((b) => b.id === id);
+            if (targetBiz?.ownerEmail) {
+              const frontendUrl = (
+                process.env.FRONTEND_URL || 'https://voxdesk.abdulrehmanai.tech'
+              ).replace(/\/+$/, '');
+              const mailRes = await sendPasswordChangedNotificationEmail({
+                toEmail: targetBiz.ownerEmail,
+                ...(targetBiz.ownerName ? { fullName: targetBiz.ownerName } : {}),
+                businessName: targetBiz.name,
+                resetByAdmin: true,
+                loginUrl: frontendUrl,
+              });
+              emailSent = mailRes.sent;
+            }
+          } catch {
+            // Do not fail password reset if confirmation email delivery fails
+          }
+        }
+
+        return { ok: true, emailSent };
       },
     );
   });

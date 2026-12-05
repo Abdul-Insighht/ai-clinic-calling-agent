@@ -386,3 +386,65 @@ export async function sendPasswordResetEmail(payload: {
     logMeta: { toEmail: recipient },
   });
 }
+
+export async function sendPasswordChangedNotificationEmail(payload: {
+  toEmail: string;
+  fullName?: string;
+  businessName?: string;
+  resetByAdmin?: boolean;
+  loginUrl?: string;
+}): Promise<{ sent: boolean; provider: 'resend' | 'smtp' | 'none' }> {
+  const recipient = payload.toEmail.trim();
+  if (!recipient || !recipient.includes('@')) {
+    return { sent: false, provider: 'none' };
+  }
+
+  const greetingName = payload.fullName?.trim() || 'there';
+  const orgName = payload.businessName?.trim() || 'your VoxDesk AI workspace';
+  const loginUrl = payload.loginUrl?.trim() || 'https://voxdesk.abdulrehmanai.tech/';
+  const actionLine = payload.resetByAdmin
+    ? `An administrator has reset the password for ${orgName}.`
+    : `Your password for ${orgName} has been updated.`;
+
+  const subject = 'Your VoxDesk AI password was updated';
+  const text = [
+    `Hi ${greetingName},`,
+    '',
+    actionLine,
+    `You can sign in here: ${loginUrl}`,
+    '',
+    'If you did not expect this change, please contact support immediately.',
+  ].join('\n');
+
+  const safeName = escapeHtmlBasic(greetingName);
+  const safeAction = escapeHtmlBasic(actionLine);
+  const safeLoginUrl = escapeHtmlBasic(loginUrl);
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #0f172a;">
+      <h2 style="margin: 0 0 12px; font-size: 20px;">VoxDesk AI Password Updated</h2>
+      <p style="margin: 0 0 16px; line-height: 1.5;">Hi ${safeName},</p>
+      <p style="margin: 0 0 20px; line-height: 1.5;">${safeAction}</p>
+      <p style="margin: 0 0 24px;">
+        <a href="${safeLoginUrl}" style="display: inline-block; background: #0284c7; color: #ffffff; text-decoration: none; font-weight: 600; padding: 12px 20px; border-radius: 8px;">Sign In to VoxDesk AI</a>
+      </p>
+      <p style="margin: 0; font-size: 12px; color: #64748b;">If you did not expect this change, please contact support immediately.</p>
+    </div>
+  `.trim();
+
+  const rawFrom = process.env.EMAIL_FROM?.trim().replace(/^["']|["']$/g, '');
+  const fromAddress =
+    rawFrom ||
+    (process.env.SMTP_USER
+      ? `VoxDesk AI <${process.env.SMTP_USER.trim()}>`
+      : 'VoxDesk AI <onboarding@resend.dev>');
+
+  return deliverEmail({
+    toEmail: recipient,
+    fromAddress,
+    subject,
+    text,
+    html,
+    eventPrefix: 'email.password_reset',
+    logMeta: { toEmail: recipient, notification: true },
+  });
+}
