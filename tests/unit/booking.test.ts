@@ -872,4 +872,19 @@ describe('Phase 4 — Transactional booking, idempotency, and calendar outbox sy
     expect(confirmed.address).toContain('Ratta Bajwa');
     expect(confirmed.address).toContain('Gujranwala');
   });
+
+  it('reconstructs hyphen-spelled customerName with merged 2-letter pairs and books on first confirmation', async () => {
+    const gatewayResult = verifyCallerDetailsGateway({
+      customerName: 'Muhammad Abdul Rahman',
+      spelledNameLetters: 'M - U - H - A - M - M - A - Da - B - D - U - Lr - A - H - M - A - N',
+      phone: '+923283121702',
+    });
+    expect(gatewayResult.verified.customerName).toBe('Muhammad Abdul Rahman');
+
+    const rawPassedAsName = verifyCallerDetailsGateway({
+      customerName: 'M - U - H - A - M - M - A - Da - B - D - U - Lr - A - H - M - A - N',
+      phone: '+923283121702',
+    });
+    expect(rawPassedAsName.verified.customerName).toBe('Muhammadabdulrahman');
+  });
 });

@@ -156,7 +156,7 @@ ${languagePolicySection}
 - SERVICE DISCOVERY (1-2 questions, ONE per turn, before booking):
   - Use ONLY listed services; if unlisted, politely say it is not offered.
   - First ask what they need help with or which service they are looking for, then recommend the best matching service from Services instead of reading a menu.
-  - Ask 1 brief clarifying question without diagnosing, then offer to check slots.${formatServiceGuidance(business)}
+  - Ask 1 clarifying question before checking slots (even if asked to book now), then offer slots.${formatServiceGuidance(business)}
 
 4. BUSINESS KNOWLEDGE RULES
 - Business: ${business.name}${business.industry ? ` (${business.industry})` : ''} — ${business.description}

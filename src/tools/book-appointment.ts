@@ -173,8 +173,11 @@ export function createBookAppointmentTool(context: BusinessContext, bookingServi
         (!isLiveVoiceSession || (context.userTurnCount ?? 0) > pendingDraft.userTurnCountAtDraft)
       ) {
         const draft = pendingDraft.verified;
+        const normalizedIncomingName = (finalVerified.customerName ?? '').replace(/\s+/g, '').toLowerCase();
+        const normalizedDraftName = (draft.customerName ?? '').replace(/\s+/g, '').toLowerCase();
         const nameOk =
           (draft.customerName ?? '') === (finalVerified.customerName ?? '') ||
+          normalizedIncomingName === normalizedDraftName ||
           (!spelledNameLetters && isMinorSpellingDrift(draft.customerName, finalVerified.customerName));
         const phoneOk = (draft.phone ?? '') === (finalVerified.phone ?? '');
         const emailOk =

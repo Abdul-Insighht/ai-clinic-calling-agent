@@ -92,9 +92,16 @@ function parseSpelledTextChunk(chunk: string): string {
   const trimmed = chunk.trim();
   if (!trimmed) return '';
 
-  // Case 1: Hyphen-separated single letters (e.g. "D-A-N-I-Y-A-L" or "D - A - N - I - Y - A - L")
+  // Case 1: Hyphen-separated single letters (e.g. "D-A-N-I-Y-A-L", "D - A - N - I - Y - A - L",
+  // or occasional speech-merged 2-letter pairs like "M - U - H - A - M - M - A - Da - B - D - U - Lr")
   const hyphenParts = trimmed.split(/\s*-\s*/).filter(Boolean);
-  if (hyphenParts.length >= 2 && hyphenParts.every((p) => /^[a-z0-9']$/i.test(p))) {
+  const singleCharCount = hyphenParts.filter((p) => /^[a-z0-9']$/i.test(p)).length;
+  if (
+    hyphenParts.length >= 2 &&
+    hyphenParts.every((p) => /^[a-z0-9']{1,2}$/i.test(p)) &&
+    (singleCharCount === hyphenParts.length ||
+      (hyphenParts.length >= 3 && singleCharCount >= Math.ceil(hyphenParts.length * 0.6)))
+  ) {
     return titleCaseWord(hyphenParts.join('').toLowerCase());
   }
 
@@ -495,6 +502,14 @@ export interface CallerDetailsGatewayResult {
   corrections: SpellingCorrectionRecord[];
 }
 
+function looksHyphenSpelled(value?: string): boolean {
+  if (!value) return false;
+  const parts = value.trim().split(/\s*-\s*/).filter(Boolean);
+  if (parts.length < 3) return false;
+  const singleCount = parts.filter((p) => /^[a-z0-9']$/i.test(p)).length;
+  return parts.every((p) => /^[a-z0-9']{1,2}$/i.test(p)) && singleCount >= Math.ceil(parts.length * 0.6);
+}
+
 /**
  * Single Unified Spelling Verification Gateway for all caller details (name, phone, email, address).
  * Deterministically reconstructs any field the caller spelled out so the exact confirmed spelling
@@ -506,11 +521,15 @@ export function verifyCallerDetailsGateway(
   const corrections: SpellingCorrectionRecord[] = [];
 
   // 1) Name
-  const rawName = input.customerName?.trim() || undefined;
+  const rawNameInput = input.customerName?.trim() || undefined;
+  const rawName =
+    rawNameInput && looksHyphenSpelled(rawNameInput)
+      ? (parseSpelledText(rawNameInput) ?? rawNameInput)
+      : rawNameInput;
   const parsedName = parseSpelledText(input.spelledNameLetters, rawName);
   const verifiedName = parsedName ?? rawName;
-  if (parsedName && rawName && rawName.toLowerCase() !== parsedName.toLowerCase()) {
-    corrections.push({ field: 'customerName', raw: rawName, verified: parsedName });
+  if (verifiedName && rawNameInput && rawNameInput.toLowerCase() !== verifiedName.toLowerCase()) {
+    corrections.push({ field: 'customerName', raw: rawNameInput, verified: verifiedName });
   }
 
   // 2) Phone
